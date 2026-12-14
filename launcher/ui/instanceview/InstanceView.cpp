@@ -34,6 +34,7 @@
  */
 
 #include "InstanceView.h"
+#include "InstanceDelegate.h"
 
 #include <QAccessible>
 #include <QApplication>
@@ -50,6 +51,7 @@
 
 #include "VisualGroup.h"
 #include "ui/themes/CatPainter.h"
+#include "ui/themes/Graphite.h"
 #include "ui/themes/ThemeManager.h"
 
 #include <Application.h>
@@ -61,6 +63,7 @@ InstanceView::InstanceView(QWidget* parent) : QAbstractItemView(parent)
     setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     setAcceptDrops(true);
     setAutoScroll(true);
+    viewport()->setAttribute(Qt::WA_Hover);
     setPaintCat(APPLICATION->settings()->get("TheCat").toBool());
     connect(verticalScrollBar(), &QScrollBar::valueChanged, viewport(), QOverload<>::of(&QWidget::update));
     connect(horizontalScrollBar(), &QScrollBar::valueChanged, viewport(), QOverload<>::of(&QWidget::update));
@@ -169,29 +172,30 @@ void InstanceView::updateGeometries()
 {
     m_geometryCache.clear();
 
-    QMap<LocaleString, VisualGroup*> cats;
-
+    QHash<QString, QList<QModelIndex>> itemsByGroup;
     for (int i = 0; i < model()->rowCount(); ++i) {
-        const QString groupName = model()->index(i, 0).data(InstanceViewRoles::GroupRole).toString();
-        if (!cats.contains(groupName)) {
-            VisualGroup* old = this->category(groupName);
-            if (old) {
-                auto cat = new VisualGroup(old);
-                cats.insert(groupName, cat);
-                cat->update();
-            } else {
-                auto cat = new VisualGroup(groupName, this);
-                if (m_fVisibility) {
-                    cat->collapsed = m_fVisibility(groupName);
-                }
-                cats.insert(groupName, cat);
-                cat->update();
-            }
-        }
+        const QModelIndex index = model()->index(i, 0);
+        itemsByGroup[index.data(InstanceViewRoles::GroupRole).toString()].append(index);
     }
+
+    QMap<LocaleString, VisualGroup*> cats;
+    for (const auto& [groupName, items] : itemsByGroup.asKeyValueRange()) {
+        const VisualGroup* old = this->category(groupName);
+        auto* cat = old != nullptr ? new VisualGroup(old) : new VisualGroup(groupName, this);
+        if (old == nullptr && m_fVisibility) {
+            cat->collapsed = m_fVisibility(groupName);
+        }
+        cat->update(items);
+        cats.insert(groupName, cat);
+    }
+
+    // It is about to be deleted, and the mouse button may still be held down
+    const QString pressedGroup = m_pressedCategory != nullptr ? m_pressedCategory->text : QString();
+    const bool hadPressedCategory = m_pressedCategory != nullptr;
 
     qDeleteAll(m_groups);
     m_groups = cats.values();
+    m_pressedCategory = hadPressedCategory ? category(pressedGroup) : nullptr;
     updateScrollbar();
     viewport()->update();
 }
@@ -247,7 +251,8 @@ QString InstanceView::groupNameAt(const QPoint& point)
 
 int InstanceView::calculateItemsPerRow() const
 {
-    return qFloor((qreal)(contentWidth()) / (qreal)(itemWidth() + m_spacing));
+    // there has to be at least one column, no matter how narrow the view gets
+    return qMax(1, contentWidth() / (itemWidth() + m_spacing));
 }
 
 int InstanceView::contentWidth() const
@@ -257,7 +262,7 @@ int InstanceView::contentWidth() const
 
 int InstanceView::itemWidth() const
 {
-    return m_itemWidth;
+    return ListViewDelegate::itemWidth();
 }
 
 void InstanceView::mousePressEvent(QMouseEvent* event)
@@ -424,8 +429,49 @@ void InstanceView::mouseDoubleClickEvent(QMouseEvent* event)
 
     QStyleOptionViewItem option;
     initViewItemOption(&option);
-    if ((model()->flags(index) & Qt::ItemIsEnabled) && !style()->styleHint(QStyle::SH_ItemView_ActivateItemOnSingleClick, &option, this)) {
-        emit activated(index);
+    if (persistent.isValid() && (model()->flags(persistent) & Qt::ItemIsEnabled) && !style()->styleHint(QStyle::SH_ItemView_ActivateItemOnSingleClick, &option, this)) {
+        emit activated(persistent);
+    }
+}
+
+bool InstanceView::viewportEvent(QEvent* event)
+{
+    switch (event->type()) {
+        case QEvent::HoverEnter:
+        case QEvent::HoverMove:
+            setHoveredIndex(indexAt(static_cast<QHoverEvent*>(event)->position().toPoint()));
+            break;
+        case QEvent::HoverLeave:
+            setHoveredIndex({});
+            break;
+        default:
+            break;
+    }
+    return QAbstractItemView::viewportEvent(event);
+}
+
+void InstanceView::setHoveredIndex(const QModelIndex& index)
+{
+    if (m_hoveredIndex == index) {
+        return;
+    }
+    const QPersistentModelIndex previous = m_hoveredIndex;
+    m_hoveredIndex = index;
+    for (const auto& changed : { previous, m_hoveredIndex }) {
+        if (changed.isValid()) {
+            viewport()->update(visualRect(changed));
+        }
+    }
+}
+
+void InstanceView::changeEvent(QEvent* event)
+{
+    QAbstractItemView::changeEvent(event);
+    // The size of the items depends on the theme and the font
+    if ((event->type() == QEvent::StyleChange || event->type() == QEvent::FontChange) && model() != nullptr) {
+        m_currentItemsPerRow = calculateItemsPerRow();
+        m_currentCursorColumn = -1;
+        updateGeometries();
     }
 }
 
@@ -438,11 +484,19 @@ void InstanceView::setPaintCat(bool visible)
     }
     if (visible) {
         m_cat = new CatPainter(APPLICATION->themeManager()->getCatPack(), this);
-        connect(m_cat, &CatPainter::updateFrame, this, [this] { viewport()->update(); });
+        connect(m_cat, &CatPainter::updateFrame, this, [this] {
+            const QRect area = m_cat->area();
+            viewport()->update(area.isEmpty() ? viewport()->rect() : area);
+        });
+        // Nobody needs it to move while playing, or while something else is in front of it
+        const auto updatePaused = [this] { m_cat->setPaused(QGuiApplication::focusWindow() != window()->windowHandle()); };
+        connect(qApp, &QGuiApplication::focusWindowChanged, m_cat, updatePaused);
+        updatePaused();
     }
+    viewport()->update();
 }
 
-void InstanceView::paintEvent([[maybe_unused]] QPaintEvent* event)
+void InstanceView::paintEvent(QPaintEvent* event)
 {
     executeDelayedItemsLayout();
 
@@ -457,13 +511,16 @@ void InstanceView::paintEvent([[maybe_unused]] QPaintEvent* event)
     option.widget = this;
 
     if (model()->rowCount() == 0) {
-        painter.save();
         QString emptyString = tr("Welcome!") + "\n" + tr("Click \"Add Instance\" to get started.");
 
         // calculate the rect for the overlay
         painter.setRenderHint(QPainter::Antialiasing, true);
         QFont font("sans", 20);
         font.setBold(true);
+        if (Graphite::active() != nullptr) {
+            font = this->font();
+            font.setPointSizeF(qMax(1.0, font.pointSizeF()) * 1.2);
+        }
 
         QRect bounds = viewport()->geometry();
         bounds.moveTop(0);
@@ -486,15 +543,17 @@ void InstanceView::paintEvent([[maybe_unused]] QPaintEvent* event)
             return;
         }
 
-        painter.setBrush(QBrush(background));
-        painter.setPen(foreground);
-        painter.drawRoundedRect(wrapRect, 5.0, 5.0);
+        if (const auto* tokens = Graphite::active()) {
+            foreground = tokens->inkMuted;
+        } else {
+            painter.setBrush(QBrush(background));
+            painter.setPen(foreground);
+            painter.drawRoundedRect(wrapRect, 5.0, 5.0);
+        }
 
         painter.setPen(foreground);
         painter.setFont(font);
         painter.drawText(textRect, Qt::AlignHCenter | Qt::TextWordWrap, emptyString);
-
-        painter.restore();
         return;
     }
 
@@ -505,6 +564,9 @@ void InstanceView::paintEvent([[maybe_unused]] QPaintEvent* event)
         y -= verticalOffset();
         QRect backup = option.rect;
         int height = category->totalHeight();
+        if (y > event->rect().bottom() || y + category->headerHeight() < event->rect().top()) {
+            continue;
+        }
         option.rect.setTop(y);
         option.rect.setHeight(height);
         option.rect.setLeft(m_leftMargin);
@@ -518,18 +580,17 @@ void InstanceView::paintEvent([[maybe_unused]] QPaintEvent* event)
         if (isIndexHidden(index)) {
             continue;
         }
-        Qt::ItemFlags flags = index.flags();
         option.rect = visualRect(index);
+        if (!option.rect.intersects(event->rect())) {
+            continue;
+        }
+        // The option is shared between all items, so every flag has to be set or cleared explicitly
+        const Qt::ItemFlags flags = index.flags();
         option.features |= QStyleOptionViewItem::WrapText;
-        if (flags & Qt::ItemIsSelectable && selectionModel()->isSelected(index)) {
-            option.state |= selectionModel()->isSelected(index) ? QStyle::State_Selected : QStyle::State_None;
-        } else {
-            option.state &= ~QStyle::State_Selected;
-        }
-        option.state |= (index == currentIndex()) ? QStyle::State_HasFocus : QStyle::State_None;
-        if (!(flags & Qt::ItemIsEnabled)) {
-            option.state &= ~QStyle::State_Enabled;
-        }
+        option.state.setFlag(QStyle::State_Selected, (flags & Qt::ItemIsSelectable) && selectionModel()->isSelected(index));
+        option.state.setFlag(QStyle::State_HasFocus, index == currentIndex() && hasFocus());
+        option.state.setFlag(QStyle::State_Enabled, isEnabled() && (flags & Qt::ItemIsEnabled));
+        option.state.setFlag(QStyle::State_MouseOver, index == m_hoveredIndex);
         itemDelegate()->paint(&painter, option, index);
     }
 
@@ -739,7 +800,8 @@ void InstanceView::setSelection(const QRect& rect, const QItemSelectionModel::Se
         QRect itemRect = visualRect(index);
         if (itemRect.intersects(rect)) {
             selectionModel()->select(index, commands);
-            update(itemRect.translated(-offset()));
+            // visualRect() is relative to the viewport already
+            viewport()->update(itemRect);
         }
     }
 }
@@ -751,7 +813,8 @@ QPixmap InstanceView::renderToPixmap(const QModelIndexList& indices, QRect* r) c
     if (paintPairs.isEmpty()) {
         return QPixmap();
     }
-    QPixmap pixmap(r->size());
+    QPixmap pixmap(r->size() * devicePixelRatio());
+    pixmap.setDevicePixelRatio(devicePixelRatio());
     pixmap.fill(Qt::transparent);
     QPainter painter(&pixmap);
     QStyleOptionViewItem option;

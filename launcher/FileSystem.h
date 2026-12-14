@@ -176,7 +176,7 @@ struct LinkResult {
     QString src;
     QString dst;
     QString err_msg;
-    int err_value;
+    int err_value{};
 };
 
 class ExternalLinkFileProcess : public QThread {
@@ -307,7 +307,7 @@ bool move(const QString& source, const QString& dest);
  */
 bool deletePath(QString path);
 
-Result<> deleteRecursively(QString path);
+Result<> deleteRecursively(const QString& path);
 
 /**
  * Delete a folder's contents recursively but not the folder itself.
@@ -476,10 +476,10 @@ FilesystemType getFilesystemTypeFuzzy(const QString& name);
 struct FilesystemInfo {
     FilesystemType fsType = FilesystemType::UNKNOWN;
     QString fsTypeName;
-    int blockSize;
-    qint64 bytesAvailable;
-    qint64 bytesFree;
-    qint64 bytesTotal;
+    int blockSize{};
+    qint64 bytesAvailable{};
+    qint64 bytesFree{};
+    qint64 bytesTotal{};
     QString name;
     QString rootPath;
 };
@@ -557,6 +557,11 @@ class clone : public QObject {
     qsizetype m_cloned{};
     QList<QPair<QString, QString>> m_failedClones;
 };
+
+/**
+ * @brief copies a file, without using additional storage if the file system is able to
+ */
+bool shareFile(const QString& src, const QString& dst);
 
 /**
  * @brief clone/reflink file from src to dst

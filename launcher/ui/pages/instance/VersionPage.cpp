@@ -41,6 +41,7 @@
 #include "Application.h"
 
 #include <QAbstractItemModel>
+#include <QStyledItemDelegate>
 #include <QEvent>
 #include <QKeyEvent>
 #include <QLabel>
@@ -74,6 +75,17 @@
 #include "meta/VersionList.h"
 
 namespace {
+/// Leaves enough space around the checkboxes, which are taller than a line of text
+class ComponentDelegate : public QStyledItemDelegate {
+   public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override
+    {
+        return QStyledItemDelegate::sizeHint(option, index).expandedTo({ 0, 32 });
+    }
+};
+
 class IconProxy : public QIdentityProxyModel {
     Q_OBJECT
    public:
@@ -150,6 +162,7 @@ VersionPage::VersionPage(MinecraftInstance* inst, QWidget* parent)
     m_filterModel->setFilterKeyColumn(-1);
 
     ui->packageView->setModel(m_filterModel);
+    ui->packageView->setItemDelegate(new ComponentDelegate(ui->packageView));
     ui->packageView->setContextMenuPolicy(Qt::CustomContextMenu);
     ui->packageView->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     ui->packageView->addAction(ui->actionRemove);
@@ -166,6 +179,11 @@ VersionPage::VersionPage(MinecraftInstance* inst, QWidget* parent)
         component->setEnabled(!component->isEnabled());
     });
     connect(ui->filterEdit, &QLineEdit::textChanged, this, &VersionPage::onFilterTextChanged);
+}
+
+QWidget* VersionPage::footer()
+{
+    return ui->filterEdit;
 }
 
 VersionPage::~VersionPage()

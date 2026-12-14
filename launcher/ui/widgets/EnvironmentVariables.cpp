@@ -51,7 +51,8 @@ EnvironmentVariables::EnvironmentVariables(QWidget* parent) : QWidget(parent), u
 
     connect(ui->clear, &QPushButton::clicked, this, [this] { ui->list->clear(); });
 
-    connect(ui->overrideCheckBox, &QCheckBox::toggled, ui->settingsWidget, &QWidget::setEnabled);
+    ui->verticalLayout->setAlignment(ui->overrideCheckBox, Qt::AlignTop);
+    connect(ui->overrideCheckBox, &QCheckBox::toggled, ui->settingsWidget, &QWidget::setVisible);
 }
 
 EnvironmentVariables::~EnvironmentVariables()

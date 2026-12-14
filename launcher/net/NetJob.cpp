@@ -72,6 +72,10 @@ auto NetJob::addNetAction(const Net::Request::Ptr& action) -> bool
 
 void NetJob::executeNextSubTask()
 {
+    // Every request that finished gets here, but one question is enough
+    if (m_askingRetry) {
+        return;
+    }
     // We're finished, check for failures and retry if we can (up to 3 times)
     if (isRunning() && m_queue.isEmpty() && m_doing.isEmpty() && !m_failed.isEmpty() && m_try <= m_maxTries) {
         m_try += 1;
@@ -112,6 +116,12 @@ auto NetJob::canAbort() const -> bool
 
 auto NetJob::abort() -> bool
 {
+    if (isFinished()) {
+        return true;
+    }
+    // Whatever is left must not be tried again
+    m_try = m_maxTries + 1;
+
     // fail all downloads on the queue
     for (const auto& task : m_queue) {
         m_failed.insert(task.get(), task);
@@ -119,7 +129,10 @@ auto NetJob::abort() -> bool
     m_queue.clear();
 
     if (m_doing.isEmpty()) {
-        // no downloads to abort, NetJob is not running
+        // Happens between two attempts, and while asking whether to try again
+        if (isRunning()) {
+            emitAborted();
+        }
         return true;
     }
 
@@ -128,7 +141,10 @@ auto NetJob::abort() -> bool
     // abort active downloads
     auto toKill = m_doing.values();
     for (const auto& part : toKill) {
-        fullyAborted &= part->abort();
+        fullyAborted &= part->getState() == State::Inactive || part->abort();
+    }
+    if (!isRunning()) {
+        return true;
     }
 
     if (fullyAborted) {
@@ -188,12 +204,19 @@ void NetJob::emitFailed(QString reason)
             dialog->addFailedRequest(request->url(), request->errorString());
         }
 
+        m_askingRetry = true;
         dialog->open();
+        connect(this, &Task::aborted, dialog, &QDialog::close);
 
         connect(dialog, &QDialog::finished, this, [this, reason = std::move(reason)](int result) {
+            m_askingRetry = false;
+            if (!isRunning()) {
+                return;
+            }
             if (result == QDialog::Accepted) {
                 m_maxTries++;
-                executeNextSubTask();
+                // As many at once as before
+                executeTask();
             } else {
                 ConcurrentTask::emitFailed(reason);
             }

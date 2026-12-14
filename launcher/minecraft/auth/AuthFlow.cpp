@@ -74,6 +74,10 @@ void AuthFlow::nextStep()
 
 void AuthFlow::stepFinished(AccountTaskState resultingState, QString message)
 {
+    // A refused login gets reported more than once
+    if (!isRunning()) {
+        return;
+    }
     if (changeState(resultingState, message))
         nextStep();
 }
@@ -147,8 +151,13 @@ bool AuthFlow::changeState(AccountTaskState newState, QString reason)
 }
 bool AuthFlow::abort()
 {
-    if (m_currentStep)
+    if (m_currentStep) {
+        // Not all of them can be stopped, but their result doesn't matter anymore
+        m_currentStep->disconnect(this);
         m_currentStep->abort();
-    emitAborted();
+    }
+    if (isRunning()) {
+        emitAborted();
+    }
     return true;
 }

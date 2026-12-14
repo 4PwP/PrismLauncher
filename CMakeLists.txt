@@ -17,6 +17,9 @@ set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTOGEN_ORIGIN_DEPENDS OFF)
 set(CMAKE_GLOBAL_AUTOGEN_TARGET ON)
 set(CMAKE_GLOBAL_AUTORCC_TARGET ON)
+# The default is limited to 6, which makes everything else wait for moc for much longer than necessary
+cmake_host_system_information(RESULT Launcher_LOGICAL_CORES QUERY NUMBER_OF_LOGICAL_CORES)
+set(CMAKE_AUTOGEN_PARALLEL ${Launcher_LOGICAL_CORES} CACHE STRING "Number of moc and uic processes to run at once")
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
 set(CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake/")
@@ -93,6 +96,53 @@ else()
         add_compile_options("$<$<AND:$<CONFIG:Release,RelWithDebInfo>,$<COMPILE_LANGUAGE:C,CXX>>:-ffunction-sections;-fdata-sections;-mguard=cf>")
     endif()
 endif()
+
+######## Build speed ########
+# CMake passes the directories of the standard library to moc, which then parses all of it for every single header.
+# It only cares about Qt macros, so the output is the same without. Everything else of the list is kept, as it is also
+# used to avoid passing system directories to the compiler twice.
+if(NOT MSVC)
+    list(FILTER CMAKE_CXX_IMPLICIT_INCLUDE_DIRECTORIES EXCLUDE REGEX "/c\\+\\+(/|$)|/lib(64)?/(gcc|clang)/")
+endif()
+
+option(Launcher_USE_COMPILER_CACHE "Reuse the results of earlier compilations with ccache or sccache, if available" ON)
+if(Launcher_USE_COMPILER_CACHE AND NOT CMAKE_CXX_COMPILER_LAUNCHER)
+    find_program(Launcher_COMPILER_CACHE NAMES ccache sccache)
+    if(Launcher_COMPILER_CACHE)
+        message(STATUS "Using compiler cache: ${Launcher_COMPILER_CACHE}")
+        set(CMAKE_C_COMPILER_LAUNCHER "${Launcher_COMPILER_CACHE}")
+        set(CMAKE_CXX_COMPILER_LAUNCHER "${Launcher_COMPILER_CACHE}")
+        if(Launcher_COMPILER_CACHE MATCHES "/ccache[^/]*$")
+            # Results with precompiled headers can only be cached when differences in timestamps are ignored
+            foreach(lang C CXX)
+                list(PREPEND CMAKE_${lang}_COMPILER_LAUNCHER ${CMAKE_COMMAND} -E env
+                    "CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime")
+            endforeach()
+            if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+                add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:-fpch-preprocess>")
+            elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND NOT MSVC)
+                add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:SHELL:-Xclang -fno-pch-timestamp>")
+            endif()
+        endif()
+    endif()
+endif()
+
+option(Launcher_USE_FAST_LINKER "Link with mold or lld, if available" ON)
+if(Launcher_USE_FAST_LINKER AND NOT CMAKE_LINKER_TYPE AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT CMAKE_CROSSCOMPILING)
+    find_program(Launcher_MOLD mold)
+    find_program(Launcher_LLD ld.lld)
+    if(Launcher_MOLD)
+        set(CMAKE_LINKER_TYPE MOLD)
+    elseif(Launcher_LLD AND NOT (ENABLE_LTO AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU"))
+        # lld doesn't understand the LTO objects of GCC
+        set(CMAKE_LINKER_TYPE LLD)
+    endif()
+    if(CMAKE_LINKER_TYPE)
+        message(STATUS "Using fast linker: ${CMAKE_LINKER_TYPE}")
+    endif()
+endif()
+
+option(Launcher_UNITY_BUILD "Compile several sources of the launcher at once. Much faster from scratch, slower after changing a single file" OFF)
 
 # Export compile commands for debug builds if we can (useful in LSPs like clangd)
 # https://cmake.org/cmake/help/v3.31/variable/CMAKE_EXPORT_COMPILE_COMMANDS.html
@@ -196,7 +246,8 @@ set(Launcher_VERSION_NAME4_COMMA "${Launcher_VERSION_MAJOR},${Launcher_VERSION_M
 set(Launcher_BUILD_PLATFORM "unknown" CACHE STRING "A short string identifying the platform that this build was built for. Only used to display in the about dialog.")
 
 # Github repo URL with releases for updater
-set(Launcher_UPDATER_GITHUB_REPO "https://github.com/PrismLauncher/PrismLauncher" CACHE STRING "Base github URL for the updater.")
+# Left empty, as updating from the releases of Prism Launcher would replace Graphite with it
+set(Launcher_UPDATER_GITHUB_REPO "" CACHE STRING "Base github URL for the updater.")
 
 # Name to help updater identify valid artifacts
 set(Launcher_BUILD_ARTIFACT "" CACHE STRING "Artifact name to help the updater identify valid artifacts.")
@@ -272,6 +323,7 @@ endif()
 # By using this key in your builds you accept the terms of use laid down in
 # https://docs.microsoft.com/en-us/legal/microsoft-identity-platform/terms-of-use
 set(Launcher_MSA_CLIENT_ID "c36a9fb6-4f2a-41ff-90bd-ae7cc92031eb" CACHE STRING "Client ID you can get from Microsoft Identity Platform when you register an application")
+option(Launcher_MSA_CUSTOM_SCHEME "Whether <binary name>://oauth/microsoft is a registered redirect of Launcher_MSA_CLIENT_ID" OFF)
 
 # By using this key in your builds you accept the terms and conditions laid down in
 # https://support.curseforge.com/en/support/solutions/articles/9000207405-curse-forge-3rd-party-api-terms-and-conditions
@@ -382,7 +434,7 @@ include(ECMQtDeclareLoggingCategory)
 
 ####################################### Program Info #######################################
 
-set(Launcher_APP_BINARY_NAME "prismlauncher" CACHE STRING "Name of the Launcher binary")
+set(Launcher_APP_BINARY_NAME "graphite" CACHE STRING "Name of the Launcher binary")
 add_subdirectory(program_info)
 
 ####################################### Install layout #######################################

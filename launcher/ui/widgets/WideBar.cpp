@@ -1,9 +1,14 @@
 #include "WideBar.h"
 
+#include <QStyleOptionToolButton>
+#include <QStylePainter>
+#include <utility>
 #include <QContextMenuEvent>
 #include <QCryptographicHash>
 #include <QToolButton>
 
+#include <QLayout>
+#include <QMainWindow>
 #include <algorithm>
 
 class ActionButton : public QToolButton {
@@ -43,7 +48,42 @@ class ActionButton : public QToolButton {
             setToolTip(m_action->toolTip());
             setHidden(!m_action->isVisible());
         }
+        if (!m_action->icon().isNull()) {
+            // the style leaves hardly any space between them
+            setText(QChar::Space + m_action->text());
+        }
         setFocusPolicy(Qt::NoFocus);
+    }
+
+    QSize sizeHint() const override
+    {
+        QSize size = QToolButton::sizeHint();
+        const auto* bar = qobject_cast<WideBar*>(parentWidget());
+        if (bar != nullptr && bar->orientation() == Qt::Vertical && bar->buttonHeight() > 0) {
+            size.setHeight(std::min(size.height(), bar->buttonHeight()));
+        }
+        return size;
+    }
+    QSize minimumSizeHint() const override { return sizeHint(); }
+    int usualHeight() const { return QToolButton::sizeHint().height(); }
+
+   protected:
+    void paintEvent(QPaintEvent* event) override
+    {
+        const auto* bar = qobject_cast<QToolBar*>(parentWidget());
+        if (bar == nullptr || bar->orientation() != Qt::Vertical || !icon().isNull()) {
+            QToolButton::paintEvent(event);
+            return;
+        }
+        // Lines below each other are easier to read if they start at the same position
+        QStyleOptionToolButton option;
+        initStyleOption(&option);
+        const QString label = std::exchange(option.text, {});
+        QStylePainter painter(this);
+        painter.drawComplexControl(QStyle::CC_ToolButton, option);
+        painter.setFont(font());
+        painter.drawItemText(rect().adjusted(12, 0, -8, 0), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextHideMnemonic, palette(), isEnabled(),
+                             label, foregroundRole());
     }
 
    private:
@@ -63,10 +103,73 @@ WideBar::WideBar(QWidget* parent) : QToolBar(parent)
     setMovable(false);
 }
 
+bool WideBar::event(QEvent* event)
+{
+    const bool result = QToolBar::event(event);
+    if (event->type() == QEvent::Resize || event->type() == QEvent::LayoutRequest || event->type() == QEvent::Show) {
+        fitButtons();
+    }
+    return result;
+}
+
+void WideBar::fitButtons()
+{
+    if (orientation() != Qt::Vertical) {
+        if (std::exchange(m_buttonHeight, 0) != 0) {
+            setMinimumHeight(0);
+        }
+        return;
+    }
+    // Space between this panel and the page. The bar can't have it itself, as its layout ignores where the stylesheet puts the border.
+    constexpr int gap = 10;
+    if (auto* window = qobject_cast<QMainWindow*>(parentWidget()); window != nullptr && !window->isWindow() && window->centralWidget() != nullptr) {
+        if (auto* page = window->centralWidget()->layout(); page != nullptr && page->contentsMargins().right() < gap) {
+            QMargins margins = page->contentsMargins();
+            margins.setRight(gap);
+            page->setContentsMargins(margins);
+        }
+    }
+
+    constexpr int smallest = 21;
+    QList<ActionButton*> buttons;
+    int usual = 0;
+    for (const auto& entry : m_entries) {
+        if (entry.type != BarEntry::Type::Action || !entry.bar_action->isVisible()) {
+            continue;
+        }
+        if (auto* button = qobject_cast<ActionButton*>(widgetForAction(entry.bar_action))) {
+            buttons << button;
+            usual = std::max(usual, button->usualHeight());
+        }
+    }
+    if (buttons.isEmpty()) {
+        return;
+    }
+    const int count = static_cast<int>(buttons.size());
+    const int current = m_buttonHeight > 0 ? std::min(m_buttonHeight, usual) : usual;
+    const int remaining = sizeHint().height() - count * current;
+    const int wanted = std::clamp((height() - remaining) / count, std::min(smallest, usual), usual);
+    setMinimumHeight(remaining + count * std::min(smallest, usual));
+    if (wanted != current) {
+        m_buttonHeight = wanted;
+        for (auto* button : buttons) {
+            button->updateGeometry();
+        }
+    }
+}
+
+QAction* WideBar::followVisibility(QAction* barAction, QAction* action)
+{
+    // Toolbars decide themselves which of their widgets are visible, so hiding the button has no effect
+    barAction->setVisible(action->isVisible());
+    connect(action, &QAction::visibleChanged, barAction, [barAction, action] { barAction->setVisible(action->isVisible()); });
+    return barAction;
+}
+
 void WideBar::addAction(QAction* action)
 {
     BarEntry entry;
-    entry.bar_action = addWidget(new ActionButton(action, this, m_use_default_action));
+    entry.bar_action = followVisibility(addWidget(new ActionButton(action, this, m_use_default_action)), action);
     entry.menu_action = action;
     entry.type = BarEntry::Type::Action;
 
@@ -96,7 +199,7 @@ void WideBar::insertActionBefore(QAction* before, QAction* action)
         return;
 
     BarEntry entry;
-    entry.bar_action = insertWidget(iter->bar_action, new ActionButton(action, this, m_use_default_action));
+    entry.bar_action = followVisibility(insertWidget(iter->bar_action, new ActionButton(action, this, m_use_default_action)), action);
     entry.menu_action = action;
     entry.type = BarEntry::Type::Action;
 
@@ -119,7 +222,7 @@ void WideBar::insertActionAfter(QAction* after, QAction* action)
     }
 
     BarEntry entry;
-    entry.bar_action = insertWidget(iter->bar_action, new ActionButton(action, this, m_use_default_action));
+    entry.bar_action = followVisibility(insertWidget(iter->bar_action, new ActionButton(action, this, m_use_default_action)), action);
     entry.menu_action = action;
     entry.type = BarEntry::Type::Action;
 

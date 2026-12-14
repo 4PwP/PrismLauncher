@@ -235,22 +235,12 @@ void ModrinthPage::updateUI()
 {
     QString text = "";
 
-    if (m_current->websiteUrl.isEmpty()) {
-        text = m_current->name;
-    } else {
-        text = "<a href=\"" + m_current->websiteUrl + "\">" + m_current->name + "</a>";
-    }
+    text = "<b>" + m_current->name + "</b>";
 
     if (!m_current->authors.empty()) {
-        auto authorToStr = [](ModPlatform::ModpackAuthor& author) {
-            if (author.url.isEmpty()) {
-                return author.name;
-            }
-            return QString("<a href=\"%1\">%2</a>").arg(author.url, author.name);
-        };
         QStringList authorStrs;
         for (auto& author : m_current->authors) {
-            authorStrs.push_back(authorToStr(author));
+            authorStrs.push_back(author.name);
         }
         text += "<br>" + tr(" by ") + authorStrs.join(", ");
     }
@@ -272,30 +262,20 @@ void ModrinthPage::updateUI()
             }
             text += donates.join(", ");
         }
-
-        if (!m_current->extraData.issuesUrl.isEmpty() || !m_current->extraData.sourceUrl.isEmpty() ||
-            !m_current->extraData.wikiUrl.isEmpty() || !m_current->extraData.discordUrl.isEmpty()) {
-            text += "<br><br>" + tr("External links:") + "<br>";
-        }
-
-        if (!m_current->extraData.issuesUrl.isEmpty()) {
-            text += "- " + tr("Issues: <a href=%1>%1</a>").arg(m_current->extraData.issuesUrl) + "<br>";
-        }
-        if (!m_current->extraData.wikiUrl.isEmpty()) {
-            text += "- " + tr("Wiki: <a href=%1>%1</a>").arg(m_current->extraData.wikiUrl) + "<br>";
-        }
-        if (!m_current->extraData.sourceUrl.isEmpty()) {
-            text += "- " + tr("Source code: <a href=%1>%1</a>").arg(m_current->extraData.sourceUrl) + "<br>";
-        }
-        if (!m_current->extraData.discordUrl.isEmpty()) {
-            text += "- " + tr("Discord: <a href=%1>%1</a>").arg(m_current->extraData.discordUrl) + "<br>";
-        }
     }
 
     text += "<hr>";
 
     text += markdownToHTML(m_current->extraData.body.toUtf8());
 
+    QList<QPair<QString, QString>> links{ { tr("Website"), m_current->websiteUrl } };
+    if (m_current->extraDataLoaded) {
+        links.append({ tr("Wiki"), m_current->extraData.wikiUrl });
+        links.append({ tr("Issues"), m_current->extraData.issuesUrl });
+        links.append({ tr("Source"), m_current->extraData.sourceUrl });
+        links.append({ tr("Discord"), m_current->extraData.discordUrl });
+    }
+    m_ui->packDescription->setLinks(links);
     m_ui->packDescription->setHtml(StringUtils::htmlListPatch(text + m_current->description));
     m_ui->packDescription->flush();
 }

@@ -85,6 +85,7 @@
    </item>
    <item>
     <widget class="QGroupBox" name="accountOptionsGroup">
+<property name="untitled" stdset="0"><bool>true</bool></property>
      <property name="enabled">
       <bool>false</bool>
      </property>
@@ -120,6 +121,7 @@
    </item>
    <item>
     <widget class="QGroupBox" name="targetOptionsGroup">
+<property name="untitled" stdset="0"><bool>true</bool></property>
      <property name="enabled">
       <bool>false</bool>
      </property>

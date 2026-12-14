@@ -69,14 +69,10 @@ ResourceDownloadDialog::ResourceDownloadDialog(QWidget* parent,
 {
     setObjectName(QStringLiteral("ResourceDownloadDialog"));
 
-    resize(static_cast<int>(std::max(0.5 * parent->width(), 400.0)), static_cast<int>(std::max(0.75 * parent->height(), 400.0)));
+    resize(defaultSize());
 
     setWindowIcon(QIcon::fromTheme("new"));
 
-// small margins look ugly on macOS on modal windows
-#ifndef Q_OS_MACOS
-    m_buttons.setContentsMargins(0, 0, 6, 6);
-#endif
     // Bonk Qt over its stupid head and make sure it understands which button is the default one...
     // See: https://stackoverflow.com/questions/24556831/qbuttonbox-set-default-button
     auto* okButton = m_buttons.button(QDialogButtonBox::Ok);
@@ -97,6 +93,12 @@ ResourceDownloadDialog::ResourceDownloadDialog(QWidget* parent,
     setWindowModality(Qt::WindowModal);
 
     setWindowTitle(dialogTitle());
+}
+
+QSize ResourceDownloadDialog::defaultSize() const
+{
+    // Enough to read descriptions next to the list
+    return QSize(1000, 720).boundedTo(screen()->availableSize() - QSize(50, 50));
 }
 
 void ResourceDownloadDialog::accept()
@@ -141,7 +143,6 @@ void ResourceDownloadDialog::initializeContainer()
 
     m_container = new PageContainer(this, {}, this);
     m_container->setSizePolicy(QSizePolicy::Policy::Preferred, QSizePolicy::Policy::Expanding);
-    m_container->layout()->setContentsMargins(0, 0, 0, 0);
     m_verticalLayout.addWidget(m_container);
 
     m_container->addButtons(&m_buttons);
@@ -500,6 +501,8 @@ void ResourceDownloadDialog::initPages(QList<BasePage*> pages)
 
     if (!geometrySaveKey().isEmpty()) {
         restoreGeometry(QByteArray::fromBase64(APPLICATION->settings()->get(geometrySaveKey()).toString().toUtf8()));
+        // It used to be smaller
+        resize(size().expandedTo(QSize(900, 660).boundedTo(screen()->availableSize() - QSize(50, 50))));
     }
 }
 }  // namespace ResourceDownload

@@ -53,19 +53,20 @@ VisualGroup::VisualGroup(QString text, InstanceView* view) : view(view), text(st
 
 VisualGroup::VisualGroup(const VisualGroup* other) : view(other->view), text(other->text), collapsed(other->collapsed) {}
 
-void VisualGroup::update()
+void VisualGroup::update(const QList<QModelIndex>& items)
 {
-    auto temp_items = items();
+    m_positions.clear();
+    m_positions.reserve(items.size());
     auto itemsPerRow = view->itemsPerRow();
 
-    int numRows = qMax(1, qCeil((qreal)temp_items.size() / (qreal)itemsPerRow));
+    int numRows = qMax(1, qCeil((qreal)items.size() / (qreal)itemsPerRow));
     rows = QList<VisualRow>(numRows);
 
     int maxRowHeight = 0;
     int positionInRow = 0;
     int currentRow = 0;
     int offsetFromTop = 0;
-    for (auto item : temp_items) {
+    for (const auto& item : items) {
         if (positionInRow == itemsPerRow) {
             rows[currentRow].height = maxRowHeight;
             rows[currentRow].top = offsetFromTop;
@@ -84,6 +85,7 @@ void VisualGroup::update()
         if (itemHeight > maxRowHeight) {
             maxRowHeight = itemHeight;
         }
+        m_positions.insert(item.row(), { positionInRow, currentRow });
         rows[currentRow].items.append(item);
         positionInRow++;
     }
@@ -93,14 +95,8 @@ void VisualGroup::update()
 
 QPair<int, int> VisualGroup::positionOf(const QModelIndex& index) const
 {
-    int y = 0;
-    for (auto& row : rows) {
-        for (auto x = 0; x < row.items.size(); x++) {
-            if (row.items[x] == index) {
-                return qMakePair(x, y);
-            }
-        }
-        y++;
+    if (const auto it = m_positions.constFind(index.row()); it != m_positions.constEnd()) {
+        return *it;
     }
     qWarning() << "Item" << index.row() << index.data(Qt::DisplayRole).toString() << "not found in visual group" << text;
     return qMakePair(0, 0);
@@ -276,16 +272,4 @@ int VisualGroup::numRows() const
 int VisualGroup::verticalPosition() const
 {
     return m_verticalPosition;
-}
-
-QList<QModelIndex> VisualGroup::items() const
-{
-    QList<QModelIndex> indices;
-    for (int i = 0; i < view->model()->rowCount(); ++i) {
-        const QModelIndex index = view->model()->index(i, 0);
-        if (index.data(InstanceViewRoles::GroupRole).toString() == text) {
-            indices.append(index);
-        }
-    }
-    return indices;
 }

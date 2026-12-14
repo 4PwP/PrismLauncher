@@ -90,6 +90,8 @@ CopyInstanceDialog::CopyInstanceDialog(BaseInstance* original, QWidget* parent)
     auto detectedFS = FS::statFS(m_original->instanceRoot()).fsType;
 
     m_cloneSupported = FS::canCloneOnFS(detectedFS);
+    // Looks like a regular copy, but only takes space for what gets changed later
+    m_selectedOptions.useClone = m_cloneSupported;
     m_linkSupported = FS::canLinkOnFS(detectedFS);
 
     if (m_cloneSupported) {
@@ -207,7 +209,7 @@ void CopyInstanceDialog::updateLinkOptions()
 
 void CopyInstanceDialog::on_iconButton_clicked()
 {
-    IconPickerDialog dlg(this);
+    IconPickerDialog dlg(this, m_original);
     dlg.execWithSelection(InstIconKey);
 
     if (dlg.result() == QDialog::Accepted) {

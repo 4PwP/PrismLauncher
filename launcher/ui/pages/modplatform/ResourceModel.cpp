@@ -104,7 +104,7 @@ auto ResourceModel::data(const QModelIndex& index, int role) const -> QVariant
             return {};
         }
         case Qt::SizeHintRole:
-            return QSize(0, 58);
+            return QSize(0, 64);
         case Qt::UserRole: {
             QVariant v;
             v.setValue(pack);

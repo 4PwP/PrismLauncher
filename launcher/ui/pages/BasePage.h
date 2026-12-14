@@ -42,6 +42,8 @@
 
 #include "BasePageContainer.h"
 
+class QWidget;
+
 class BasePage {
    public:
     virtual ~BasePage() {}
@@ -65,6 +67,8 @@ class BasePage {
     virtual void closedImpl() {}
     virtual void setParentContainer(BasePageContainer* container) { m_container = container; };
     virtual void retranslate() {}
+    /// Controls below the page. Containers with buttons at the bottom show them next to those
+    virtual QWidget* footer() { return nullptr; }
 
    public:
     int stackIndex = -1;

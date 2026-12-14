@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QHash>
+
 #include <QMainWindow>
 #include <QSortFilterProxyModel>
 
@@ -26,6 +28,7 @@ class ExternalResourcesPage : public QMainWindow, public BasePage {
     QIcon icon() const override = 0;
     QString id() const override = 0;
     QString helpPage() const override = 0;
+    QWidget* footer() override;
 
     bool apply() override;
 
@@ -71,6 +74,7 @@ class ExternalResourcesPage : public QMainWindow, public BasePage {
    private:
     void updateCounts();
     void resizeEnabledColumn();
+    void fitColumns();
 
    protected:
     MinecraftInstance* m_instance = nullptr;
@@ -81,4 +85,7 @@ class ExternalResourcesPage : public QMainWindow, public BasePage {
 
     QString m_fileSelectionFilter;
     QString m_viewFilter;
+
+    /// What fitColumns() used last
+    QHash<int, int> m_fittedWidths;
 };

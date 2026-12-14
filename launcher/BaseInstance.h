@@ -36,6 +36,8 @@
  */
 
 #pragma once
+#include <memory>
+#include <vector>
 
 #include <QDataStream>
 #include <QDateTime>
@@ -114,7 +116,9 @@ class BaseInstance : public QObject {
     void regenerateUuid();
 
     void setMinecraftRunning(bool running);
+    /// Every copy of the game that runs has to be counted once
     void setRunning(bool running);
+    int runningCount() const { return m_runningCount; }
     bool isRunning() const;
     int64_t totalTimePlayed() const;
     int64_t lastTimePlayed() const;
@@ -203,10 +207,13 @@ class BaseInstance : public QObject {
 
     /// returns the current launch task (if any)
     LaunchTask* getLaunchTask();
+    /// All copies that are running, and those which ended since the last launch
+    QList<LaunchTask*> launchTasks() const;
 
-    LaunchController* launchController() { return m_launchController.get(); }
+    const std::vector<std::unique_ptr<LaunchController>>& launchControllers() const { return m_launchControllers; }
 
-    void setLaunchController(std::unique_ptr<LaunchController> controller);
+    void addLaunchController(std::unique_ptr<LaunchController> controller);
+    void removeLaunchController(LaunchController* controller);
 
     InstanceWindow* window() { return m_window; }
 
@@ -304,8 +311,9 @@ class BaseInstance : public QObject {
     QString m_rootDir;
     std::unique_ptr<SettingsObject> m_settings;
     // InstanceFlags m_flags;
-    bool m_isRunning = false;
-    std::unique_ptr<LaunchTask> m_launchProcess;
+    int m_runningCount = 0;
+    int m_playingCount = 0;
+    std::vector<std::unique_ptr<LaunchTask>> m_launchTasks;
     QDateTime m_timeStarted;
     RuntimeContext m_runtimeContext;
 
@@ -318,7 +326,7 @@ class BaseInstance : public QObject {
     SettingsObject* m_globalSettings;
     bool m_specificSettingsLoaded = false;
 
-    std::unique_ptr<LaunchController> m_launchController;
+    std::vector<std::unique_ptr<LaunchController>> m_launchControllers;
     InstanceWindow* m_window = nullptr;
 };
 

@@ -27,4 +27,7 @@ class ExtractNatives : public LaunchStep {
     void executeTask() override;
     bool canAbort() const override { return false; }
     void finalize() override;
+
+   private:
+    bool m_usesFiles = false;
 };

@@ -37,6 +37,7 @@
 
 #include "BaseInstance.h"
 
+#include <algorithm>
 #include <QDebug>
 #include <QDir>
 #include <QFileInfo>
@@ -316,22 +317,26 @@ void BaseInstance::regenerateUuid()
 
 bool BaseInstance::isRunning() const
 {
-    return m_isRunning;
+    return m_runningCount > 0;
 }
 
 void BaseInstance::setRunning(bool running)
 {
-    if (running == m_isRunning) {
-        return;
+    const bool before = isRunning();
+    m_runningCount = std::max(0, m_runningCount + (running ? 1 : -1));
+    if (isRunning() != before) {
+        emit runningStatusChanged(running);
     }
-
-    m_isRunning = running;
-
-    emit runningStatusChanged(running);
 }
 
 void BaseInstance::setMinecraftRunning(bool running)
 {
+    // Time spent in several copies at once only counts once
+    const int before = m_playingCount;
+    m_playingCount = std::max(0, m_playingCount + (running ? 1 : -1));
+    if ((before > 0) == (m_playingCount > 0)) {
+        return;
+    }
     if (!settings()->get("RecordGameTime").toBool()) {
         return;
     }
@@ -354,7 +359,7 @@ void BaseInstance::setMinecraftRunning(bool running)
 int64_t BaseInstance::totalTimePlayed() const
 {
     qint64 current = m_settings->get("totalTimePlayed").toLongLong();
-    if (m_isRunning) {
+    if (m_playingCount > 0) {
         QDateTime timeNow = QDateTime::currentDateTime();
         return current + m_timeStarted.secsTo(timeNow);
     }
@@ -363,7 +368,7 @@ int64_t BaseInstance::totalTimePlayed() const
 
 int64_t BaseInstance::lastTimePlayed() const
 {
-    if (m_isRunning) {
+    if (m_playingCount > 0) {
         QDateTime timeNow = QDateTime::currentDateTime();
         return m_timeStarted.secsTo(timeNow);
     }
@@ -533,12 +538,31 @@ QStringList BaseInstance::extraArguments()
 
 LaunchTask* BaseInstance::getLaunchTask()
 {
-    return m_launchProcess.get();
+    return m_launchTasks.empty() ? nullptr : m_launchTasks.back().get();
 }
 
-void BaseInstance::setLaunchController(std::unique_ptr<LaunchController> controller)
+QList<LaunchTask*> BaseInstance::launchTasks() const
 {
-    m_launchController = std::move(controller);
+    QList<LaunchTask*> tasks;
+    for (const auto& task : m_launchTasks) {
+        tasks.append(task.get());
+    }
+    return tasks;
+}
+
+void BaseInstance::addLaunchController(std::unique_ptr<LaunchController> controller)
+{
+    m_launchControllers.push_back(std::move(controller));
+}
+
+void BaseInstance::removeLaunchController(LaunchController* controller)
+{
+    const auto it = std::ranges::find(m_launchControllers, controller, &std::unique_ptr<LaunchController>::get);
+    if (it != m_launchControllers.end()) {
+        // This is usually called in response to a signal of it, and it may still have work to do after emitting that
+        it->release()->deleteLater();
+        m_launchControllers.erase(it);
+    }
 }
 
 void BaseInstance::updateRuntimeContext()

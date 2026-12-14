@@ -15,9 +15,15 @@
 
 #pragma once
 #include <QDialog>
+#include <QHash>
+#include <QImage>
 #include <QItemSelection>
 #include <QLineEdit>
 #include <QSortFilterProxyModel>
+
+class BaseInstance;
+class QLabel;
+class QStandardItemModel;
 
 namespace Ui {
 class IconPickerDialog;
@@ -27,7 +33,8 @@ class IconPickerDialog : public QDialog {
     Q_OBJECT
 
    public:
-    explicit IconPickerDialog(QWidget* parent = 0);
+    /// @param instance if set, the icons of its installed mods can be picked as well
+    explicit IconPickerDialog(QWidget* parent = nullptr, BaseInstance* instance = nullptr);
     ~IconPickerDialog();
     int execWithSelection(QString selection);
     QString selectedIconKey;
@@ -37,17 +44,31 @@ class IconPickerDialog : public QDialog {
         BuiltIn,
         Modpacks,
         Custom,
+        InstalledMods,
     };
     Q_ENUM(IconPickerCategory)
 
    protected:
-    virtual bool eventFilter(QObject*, QEvent*);
+    void accept() override;
+    bool eventFilter(QObject*, QEvent*) override;
 
    private:
     Ui::IconPickerDialog* ui;
     QPushButton* buttonRemove;
     QLineEdit* searchBar;
     QSortFilterProxyModel* proxyModel;
+
+    void showModel(QSortFilterProxyModel* model);
+    void loadModIcons();
+    void updatePlaceholder();
+
+    BaseInstance* m_instance;
+    QLabel* m_placeholder;
+    QStandardItemModel* m_modModel = nullptr;
+    QSortFilterProxyModel* m_modProxyModel = nullptr;
+    bool m_loadingMods = false;
+    /// Icons of the installed mods by the key they get when they are picked
+    QHash<QString, QImage> m_modIcons;
 
    private slots:
     void selectionChanged(QItemSelection, QItemSelection);

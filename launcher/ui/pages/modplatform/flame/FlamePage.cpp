@@ -276,47 +276,28 @@ void FlamePage::updateUi()
     QString text = "";
     QString name = m_current->name;
 
-    if (m_current->websiteUrl.isEmpty()) {
-        text = name;
-    } else {
-        text = "<a href=\"" + m_current->websiteUrl + "\">" + name + "</a>";
-    }
+    text = "<b>" + name + "</b>";
     if (!m_current->authors.empty()) {
-        auto authorToStr = [](ModPlatform::ModpackAuthor& author) {
-            if (author.url.isEmpty()) {
-                return author.name;
-            }
-            return QString("<a href=\"%1\">%2</a>").arg(author.url, author.name);
-        };
         QStringList authorStrs;
         for (auto& author : m_current->authors) {
-            authorStrs.push_back(authorToStr(author));
+            authorStrs.push_back(author.name);
         }
         text += "<br>" + tr(" by ") + authorStrs.join(", ");
     }
 
-    if (m_current->extraDataLoaded) {
-        if (!m_current->extraData.issuesUrl.isEmpty() || !m_current->extraData.sourceUrl.isEmpty() ||
-            !m_current->extraData.wikiUrl.isEmpty()) {
-            text += "<br><br>" + tr("External links:") + "<br>";
-        }
-
-        if (!m_current->extraData.issuesUrl.isEmpty()) {
-            text += "- " + tr("Issues: <a href=%1>%1</a>").arg(m_current->extraData.issuesUrl) + "<br>";
-        }
-        if (!m_current->extraData.wikiUrl.isEmpty()) {
-            text += "- " + tr("Wiki: <a href=%1>%1</a>").arg(m_current->extraData.wikiUrl) + "<br>";
-        }
-        if (!m_current->extraData.sourceUrl.isEmpty()) {
-            text += "- " + tr("Source code: <a href=%1>%1</a>").arg(m_current->extraData.sourceUrl) + "<br>";
-        }
-    }
 
     if (m_current->extraDataLoaded && !m_current->extraData.body.isEmpty()) {
         text += "<hr>";
         text += m_current->extraData.body;
     }
 
+    QList<QPair<QString, QString>> links{ { tr("Website"), m_current->websiteUrl } };
+    if (m_current->extraDataLoaded) {
+        links.append({ tr("Wiki"), m_current->extraData.wikiUrl });
+        links.append({ tr("Issues"), m_current->extraData.issuesUrl });
+        links.append({ tr("Source"), m_current->extraData.sourceUrl });
+    }
+    m_ui->packDescription->setLinks(links);
     m_ui->packDescription->setHtml(StringUtils::htmlListPatch(text + m_current->description));
     m_ui->packDescription->flush();
 }

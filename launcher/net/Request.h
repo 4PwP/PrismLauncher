@@ -135,6 +135,12 @@ class Request : public Task {
     auto abort() -> bool override;
     auto canAbort() const -> bool override { return true; }
 
+    /// Asked for a file with the same contents before downloading anything. Only for requests that write to a file
+    void setLocalSource(const QString& target, std::function<QString()> find)
+    {
+        m_localTarget = target;
+        m_findLocalSource = std::move(find);
+    }
     void setNetwork(QNetworkAccessManager* network) { m_network = network; }
     void addHeaderProxy(std::unique_ptr<Net::HeaderProxy> proxy) { m_headerProxies.push_back(std::move(proxy)); }
     void setSink(std::unique_ptr<Sink> sink) { m_sink = std::move(sink); }
@@ -173,6 +179,9 @@ class Request : public Task {
     Options m_options;
 
     LogCatFunc m_logCat = nullptr;
+
+    QString m_localTarget;
+    std::function<QString()> m_findLocalSource;
 
     std::chrono::time_point<std::chrono::steady_clock> m_lastProgressTime;
     qint64 m_lastProgressBytes = 0;

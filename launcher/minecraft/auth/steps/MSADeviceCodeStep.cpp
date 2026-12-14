@@ -84,8 +84,8 @@ struct DeviceAuthorizationResponse {
     QString device_code;
     QString user_code;
     QString verification_uri;
-    int expires_in;
-    int interval;
+    int expires_in{};
+    int interval{};
 
     QString error;
     QString error_description;
@@ -195,7 +195,7 @@ struct AuthenticationResponse {
     QString access_token;
     QString token_type;
     QString refresh_token;
-    int expires_in;
+    int expires_in{};
 
     QString error;
     QString error_description;

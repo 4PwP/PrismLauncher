@@ -30,4 +30,5 @@ class ModMinecraftJar : public LaunchStep {
 
    private:
     bool removeJar();
+    bool m_usesJar = false;
 };

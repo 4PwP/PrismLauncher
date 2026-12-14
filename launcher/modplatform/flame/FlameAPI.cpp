@@ -36,7 +36,6 @@ std::pair<Task::Ptr, QByteArray*> FlameAPI::matchFingerprints(const QList<uint>&
 
 QString FlameAPI::getModFileChangelog(int modId, int fileId)
 {
-    QEventLoop lock;
     QString changelog;
 
     auto netJob = makeShared<NetJob>(QString("Flame::FileChangelog"), APPLICATION->network());
@@ -58,10 +57,7 @@ QString FlameAPI::getModFileChangelog(int modId, int fileId)
         changelog = doc->object()["data"].toString();
     });
 
-    QObject::connect(netJob.get(), &NetJob::finished, &lock, &QEventLoop::quit);
-
-    netJob->start();
-    lock.exec();
+    Task::waitFor(*netJob);
 
     return changelog;
 }
@@ -172,7 +168,7 @@ int getMappedModLoader(ModLoaderType loader)
     return 0;
 }
 
-QStringList getModLoaderStrings(const QSet<ModLoaderType>& types)
+QStringList flameLoaderIds(const QSet<ModLoaderType>& types)
 {
     QStringList l;
     for (const auto& type : types) {
@@ -184,9 +180,9 @@ QStringList getModLoaderStrings(const QSet<ModLoaderType>& types)
     return l;
 }
 
-QString getModLoaderFilters(const QSet<ModLoaderType>& types)
+QString flameLoaderFilters(const QSet<ModLoaderType>& types)
 {
-    return "[" + getModLoaderStrings(types).join(',') + "]";
+    return "[" + flameLoaderIds(types).join(',') + "]";
 }
 
 }  // namespace
@@ -273,7 +269,7 @@ QUrl FlameAPI::searchProjectsURL(const SearchArgs& args)
         auto loaders = args.loaders;
         loaders.remove(ModLoaderType::DataPack);
         if (!loaders.isEmpty()) {
-            getArguments.append(QString("modLoaderTypes=%1").arg(getModLoaderFilters(loaders)));
+            getArguments.append(QString("modLoaderTypes=%1").arg(flameLoaderFilters(loaders)));
         }
     }
     if (args.categoryIds.has_value() && !args.categoryIds->empty()) {

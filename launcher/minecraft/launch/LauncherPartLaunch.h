@@ -46,5 +46,8 @@ class LauncherPartLaunch : public LaunchStep {
     QString m_launchScript;
     MinecraftTarget::Ptr m_targetToJoin;
 
+    void setPlaying(bool playing);
+
     bool mayProceed = false;
+    bool m_playing = false;
 };

@@ -118,6 +118,9 @@ class HttpMetaCache : public QObject {
     auto evictEntry(MetaEntryPtr entry) -> bool;
     bool evictAll();
 
+    /// Deletes what hasn't been used for a while from a folder, and the oldest files until the rest fits into the limit
+    void prune(const QString& folder, qint64 maximumSize);
+
     void addBase(QString base, QString base_root);
 
     // (re)start a timer that calls SaveNow later.

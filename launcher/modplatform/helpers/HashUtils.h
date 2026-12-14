@@ -4,6 +4,7 @@
 #include <QFuture>
 #include <QFutureWatcher>
 #include <QString>
+#include <optional>
 
 #include "modplatform/ModIndex.h"
 #include "tasks/Task.h"
@@ -14,6 +15,8 @@ enum class Algorithm { Md4, Md5, Sha1, Sha256, Sha512, Murmur2, Unknown };
 
 QString algorithmToString(Algorithm type);
 Algorithm algorithmFromString(QString type);
+/// Nothing if it isn't one that Qt knows
+std::optional<QCryptographicHash::Algorithm> cryptographicAlgorithm(const QString& type);
 QString hash(QIODevice* device, Algorithm type);
 QString hash(QString fileName, Algorithm type);
 QString hash(QByteArray data, Algorithm type);

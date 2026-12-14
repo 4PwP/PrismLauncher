@@ -22,6 +22,9 @@
      <property name="title">
       <string>Java Insta&amp;llation</string>
      </property>
+     <property name="summary" stdset="0">
+      <string>Which Java runs the game</string>
+     </property>
      <property name="checkable">
       <bool>false</bool>
      </property>
@@ -202,6 +205,9 @@
      <property name="title">
       <string>Memor&amp;y</string>
      </property>
+     <property name="summary" stdset="0">
+      <string>How much memory the game may use</string>
+     </property>
      <property name="checkable">
       <bool>false</bool>
      </property>
@@ -338,6 +344,9 @@
      </property>
      <property name="title">
       <string>Java Argumen&amp;ts</string>
+     </property>
+     <property name="summary" stdset="0">
+      <string>Extra options for Java, for advanced users</string>
      </property>
      <property name="checkable">
       <bool>false</bool>

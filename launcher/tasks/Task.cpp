@@ -37,6 +37,7 @@
 #include "Task.h"
 
 #include <QDebug>
+#include <QEventLoop>
 
 #include "AssertHelpers.h"
 
@@ -199,6 +200,40 @@ bool Task::wasSuccessful() const
 QString Task::failReason() const
 {
     return m_failReason;
+}
+
+namespace {
+QList<QEventLoop*> s_waiting;
+}
+
+void Task::waitFor(Task& task)
+{
+    bool done = false;
+    QEventLoop loop;
+    // It may be done before the loop runs, which would never end in that case
+    const auto connection = connect(&task, &Task::finished, &loop, [&done, &loop] {
+        done = true;
+        loop.quit();
+    });
+    if (!task.isRunning()) {
+        task.start();
+    }
+    if (!done) {
+        s_waiting.append(&loop);
+        loop.exec();
+        s_waiting.removeOne(&loop);
+    }
+    disconnect(connection);
+    if (!done) {
+        task.abort();
+    }
+}
+
+void Task::stopWaiting()
+{
+    for (auto* loop : std::as_const(s_waiting)) {
+        loop->quit();
+    }
 }
 
 void Task::propagateFromOther(Task* other)

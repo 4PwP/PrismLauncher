@@ -48,6 +48,14 @@ void ModMinecraftJar::executeTask()
         emitSucceeded();
         return;
     }
+    auto& shared = m_inst->sharedJar();
+    shared.users++;
+    m_usesJar = true;
+    if (shared.ready) {
+        // Another copy of the game is using it
+        emitSucceeded();
+        return;
+    }
     // nuke obsolete stripped jar(s) if needed
     if (!FS::ensureFolderPathExists(m_inst->binRoot())) {
         emitFailed(tr("Couldn't create the bin folder for Minecraft.jar"));
@@ -74,11 +82,21 @@ void ModMinecraftJar::executeTask()
             return;
         }
     }
+    shared.ready = true;
     emitSucceeded();
 }
 
 void ModMinecraftJar::finalize()
 {
+    auto& shared = m_parent->instance()->sharedJar();
+    if (m_usesJar) {
+        m_usesJar = false;
+        shared.users--;
+    }
+    if (shared.users > 0) {
+        return;
+    }
+    shared.ready = false;
     removeJar();
 }
 

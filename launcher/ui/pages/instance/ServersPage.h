@@ -36,11 +36,21 @@
 
 #pragma once
 
+#include <QPixmap>
 #include <QMainWindow>
 #include <QString>
 
 #include "BaseInstance.h"
 #include "ui/pages/BasePage.h"
+
+struct SavedServer {
+    QString name;
+    QString address;
+    QPixmap icon;
+};
+
+/// What the multiplayer screen of the game lists
+QList<SavedServer> savedServers(const QString& gameRoot);
 
 namespace Ui {
 class ServersPage;

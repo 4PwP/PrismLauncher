@@ -63,6 +63,24 @@ QString algorithmToString(Algorithm type)
     return "unknown";
 }
 
+std::optional<QCryptographicHash::Algorithm> cryptographicAlgorithm(const QString& type)
+{
+    switch (algorithmFromString(type)) {
+        case Algorithm::Md4:
+            return QCryptographicHash::Md4;
+        case Algorithm::Md5:
+            return QCryptographicHash::Md5;
+        case Algorithm::Sha1:
+            return QCryptographicHash::Sha1;
+        case Algorithm::Sha256:
+            return QCryptographicHash::Sha256;
+        case Algorithm::Sha512:
+            return QCryptographicHash::Sha512;
+        default:
+            return std::nullopt;
+    }
+}
+
 Algorithm algorithmFromString(QString type)
 {
     if (type == "md4")

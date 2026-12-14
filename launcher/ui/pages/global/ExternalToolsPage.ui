@@ -151,24 +151,18 @@
            </layout>
           </item>
           <item>
-           <widget class="QPushButton" name="jprofilerCheckBtn">
-            <property name="sizePolicy">
-             <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
-              <horstretch>0</horstretch>
-              <verstretch>0</verstretch>
-             </sizepolicy>
-            </property>
-            <property name="text">
-             <string>Check</string>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QLabel" name="jprofilerLink">
-            <property name="text">
-             <string notr="true">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;a href=&quot;https://www.ej-technologies.com/products/jprofiler/overview.html&quot;&gt;JProfiler Website&lt;/a&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
-            </property>
-           </widget>
+           <layout class="QHBoxLayout" name="jprofilerButtons">
+            <item>
+             <widget class="QPushButton" name="jprofilerCheckBtn">
+              <property name="text">
+               <string>Check</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="LinkButtons" name="jprofilerLink" native="true"/>
+            </item>
+           </layout>
           </item>
           <item>
            <spacer name="verticalSpacer_8">
@@ -211,24 +205,18 @@
            </layout>
           </item>
           <item>
-           <widget class="QPushButton" name="jvisualvmCheckBtn">
-            <property name="sizePolicy">
-             <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
-              <horstretch>0</horstretch>
-              <verstretch>0</verstretch>
-             </sizepolicy>
-            </property>
-            <property name="text">
-             <string>Check</string>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QLabel" name="jvisualvmLink">
-            <property name="text">
-             <string notr="true">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;a href=&quot;https://visualvm.github.io/&quot;&gt;VisualVM Website&lt;/a&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
-            </property>
-           </widget>
+           <layout class="QHBoxLayout" name="jvisualvmButtons">
+            <item>
+             <widget class="QPushButton" name="jvisualvmCheckBtn">
+              <property name="text">
+               <string>Check</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="LinkButtons" name="jvisualvmLink" native="true"/>
+            </item>
+           </layout>
           </item>
          </layout>
         </widget>
@@ -345,6 +333,13 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>LinkButtons</class>
+   <extends>QWidget</extends>
+   <header>ui/widgets/LinkButtons.h</header>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

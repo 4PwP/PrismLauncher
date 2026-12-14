@@ -38,66 +38,219 @@
 #include "ui_AppearanceWidget.h"
 
 #include <DesktopServices.h>
-#include <QGraphicsOpacityEffect>
+#include <QPainter>
+#include <QScrollArea>
+#include <QSignalBlocker>
+#include <QVBoxLayout>
 #include "BuildConfig.h"
+#include "ui/themes/CatPack.h"
+#include "ui/themes/Graphite.h"
 #include "ui/themes/ITheme.h"
 #include "ui/themes/ThemeManager.h"
 
 #include <Application.h>
 #include "settings/SettingsObject.h"
 
-AppearanceWidget::AppearanceWidget(bool themesOnly, QWidget* parent)
-    : QWidget(parent), m_ui(new Ui::AppearanceWidget), m_themesOnly(themesOnly)
+namespace {
+const QStringList s_playerSides{ "left", "right", "hidden" };
+const QStringList s_launchSides{ "top", "bottom", "hidden" };
+const QStringList s_panelSides{ "left", "right" };
+const QStringList s_playtimeSides{ "left", "center", "right", "hidden" };
+const QStringList s_layoutSettings{ "PlayerSide",        "PlayerScale",        "PlayerTurns",  "LaunchPanelVisible", "LaunchPanelSide",
+                                    "InstancePanelSide", "ShowGlobalGameTime", "PlaytimeSide", "StatusBarVisible",   "InstanceIconSize" };
+const QStringList s_colorSettings{ "ColorMode", "AccentGem", "BackdropLines" };
+}  // namespace
+
+AppearanceWidget::AppearanceWidget(QWidget* parent) : QWidget(parent), m_ui(new Ui::AppearanceWidget)
 {
     m_ui->setupUi(this);
-
-    connect(m_ui->enableCatCheckBox, &QCheckBox::toggled, m_ui->catSettingsBox, &QWidget::setEnabled);
-
-    m_ui->catPreview->setGraphicsEffect(new QGraphicsOpacityEffect(this));
-
     m_defaultFormat = QTextCharFormat(m_ui->consolePreview->currentCharFormat());
 
-    if (themesOnly) {
-        m_ui->catPackLabel->hide();
-        m_ui->catPackComboBox->hide();
-        m_ui->catPackFolder->hide();
-        m_ui->settingsBox->hide();
-        m_ui->consolePreview->hide();
-        m_ui->catPreview->hide();
-    } else {
-        loadSettings();
-
-        updateConsolePreview();
-        updateCatPreview();
+    // There is more to see than what fits into small windows
+    auto* content = new QWidget;
+    content->setLayout(layout());
+    content->layout()->setContentsMargins(0, 0, 8, 0);
+    // The longest entry would widen the page otherwise, but not before the style changes for the first time
+    for (auto* box : content->findChildren<QComboBox*>()) {
+        box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        box->setMinimumContentsLength(10);
     }
+    auto* scrollArea = new QScrollArea(this);
+    scrollArea->setWidgetResizable(true);
+    scrollArea->setFrameShape(QFrame::NoFrame);
+    scrollArea->setWidget(content);
+    // Only scroll vertically
+    scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    content->ensurePolished();
+    scrollArea->setMinimumWidth(content->minimumSizeHint().width() + 24);
+    auto* outerLayout = new QVBoxLayout(this);
+    outerLayout->addWidget(scrollArea);
+
+    loadSettings();
+    for (const QString& setting : s_layoutSettings + s_colorSettings) {
+        m_previous.insert(setting, APPLICATION->settings()->get(setting));
+    }
+
+    QStringList accents;
+    for (const auto& accent : Graphite::accents()) {
+        accents << accent.id;
+    }
+    bindChoice(m_ui->modeBox, "ColorMode", { "system", "light", "dark" }, true);
+    bindChoice(m_ui->accentBox, "AccentGem", accents, true);
+    connect(m_ui->linesBox, &QCheckBox::toggled, this, [this](bool checked) {
+        if (!m_loading) {
+            APPLICATION->settings()->set("BackdropLines", checked);
+            APPLICATION->themeManager()->applyCurrentlySelectedTheme();
+        }
+    });
+
+    connect(m_ui->layoutPreview, &LayoutPreview::edited, this, [this] {
+        loadLayout();
+        emit APPLICATION->layoutChanged();
+    });
+    bindChoice(m_ui->playerBox, "PlayerSide", s_playerSides, false);
+    bindChoice(m_ui->panelBox, "InstancePanelSide", s_panelSides, false);
+    // These can also be hidden in other places, which must not lose track of where they belong
+    connect(m_ui->launchBox, &QComboBox::currentIndexChanged, this, [this](int index) {
+        if (m_loading) {
+            return;
+        }
+        const QString side = s_launchSides.value(index);
+        APPLICATION->settings()->set("LaunchPanelVisible", side != "hidden");
+        if (side != "hidden") {
+            APPLICATION->settings()->set("LaunchPanelSide", side);
+        }
+        saveLayout({}, {});
+    });
+    connect(m_ui->playtimeBox, &QComboBox::currentIndexChanged, this, [this](int index) {
+        if (m_loading) {
+            return;
+        }
+        const QString side = s_playtimeSides.value(index);
+        APPLICATION->settings()->set("ShowGlobalGameTime", side != "hidden");
+        if (side != "hidden") {
+            APPLICATION->settings()->set("PlaytimeSide", side);
+            // It is the only thing down there most of the time
+            APPLICATION->settings()->set("StatusBarVisible", true);
+        }
+        saveLayout({}, {});
+    });
+    connect(m_ui->playerSizeSlider, &QSlider::valueChanged, this, [this](int value) { saveLayout("PlayerScale", value); });
+    connect(m_ui->iconSizeSlider, &QSlider::valueChanged, this, [this](int value) { saveLayout("InstanceIconSize", value); });
+    connect(m_ui->playerTurnsBox, &QCheckBox::toggled, this, [this](bool checked) { saveLayout("PlayerTurns", checked); });
+    connect(m_ui->resetLayoutButton, &QPushButton::clicked, this, &AppearanceWidget::resetLayout);
 
     connect(m_ui->fontSizeBox, &QSpinBox::valueChanged, this, &AppearanceWidget::updateConsolePreview);
     connect(m_ui->consoleFont, &QFontComboBox::currentFontChanged, this, &AppearanceWidget::updateConsolePreview);
 
-    connect(m_ui->iconsComboBox, &QComboBox::currentIndexChanged, this, &AppearanceWidget::applyIconTheme);
-    connect(m_ui->widgetStyleComboBox, &QComboBox::currentIndexChanged, this, &AppearanceWidget::applyWidgetTheme);
-    connect(m_ui->catPackComboBox, &QComboBox::currentIndexChanged, this, &AppearanceWidget::applyCatTheme);
+    connect(m_ui->catPackComboBox, &QComboBox::currentIndexChanged, this, [this](int index) {
+        APPLICATION->settings()->set("BackgroundCat", m_ui->catPackComboBox->itemData(index).toString());
+        emit APPLICATION->currentCatChanged(index);
+        updateCatPreview();
+    });
     connect(m_ui->catOpacitySlider, &QAbstractSlider::valueChanged, this, &AppearanceWidget::updateCatPreview);
-
-    connect(m_ui->iconsFolder, &QPushButton::clicked, this,
-            [] { DesktopServices::openPath(APPLICATION->themeManager()->getIconThemesFolder().path()); });
-    connect(m_ui->widgetStyleFolder, &QPushButton::clicked, this,
-            [] { DesktopServices::openPath(APPLICATION->themeManager()->getApplicationThemesFolder().path()); });
     connect(m_ui->catPackFolder, &QPushButton::clicked, this,
             [] { DesktopServices::openPath(APPLICATION->themeManager()->getCatPacksFolder().path()); });
-    connect(m_ui->reloadThemesButton, &QPushButton::clicked, this, [this] {
-        m_themeSettingsLoaded = false;
-        loadThemeSettings();
-    });
+    const auto updateCatControls = [this](bool enabled) {
+        for (QWidget* widget : std::initializer_list<QWidget*>{ m_ui->catPackComboBox, m_ui->catOpacitySlider, m_ui->catFitComboBox }) {
+            widget->setEnabled(enabled);
+        }
+    };
+    connect(m_ui->enableCatCheckBox, &QCheckBox::toggled, this, updateCatControls);
+    updateCatControls(m_ui->enableCatCheckBox->isChecked());
+
+    updateAccentIcons();
+    updateConsolePreview();
 }
 
 AppearanceWidget::~AppearanceWidget()
 {
+    // Not applied, so the settings were closed with Cancel. Repainting everything has to wait until this widget is gone.
+    QMetaObject::invokeMethod(
+        APPLICATION,
+        [previous = m_previous] {
+            bool changed = false;
+            for (auto it = previous.begin(); it != previous.end(); ++it) {
+                if (APPLICATION->settings()->get(it.key()) != it.value()) {
+                    APPLICATION->settings()->set(it.key(), it.value());
+                    changed = true;
+                }
+            }
+            if (changed) {
+                APPLICATION->themeManager()->applyCurrentlySelectedTheme();
+                emit APPLICATION->layoutChanged();
+            }
+        },
+        Qt::QueuedConnection);
     delete m_ui;
+}
+
+void AppearanceWidget::bindChoice(QComboBox* box, const QString& setting, const QStringList& values, bool isTheme)
+{
+    connect(box, &QComboBox::currentIndexChanged, this, [this, setting, values, isTheme](int index) {
+        if (m_loading || index < 0) {
+            return;
+        }
+        if (!isTheme) {
+            saveLayout(setting, values.value(index));
+            return;
+        }
+        APPLICATION->settings()->set(setting, values.value(index));
+        APPLICATION->themeManager()->applyCurrentlySelectedTheme();
+        updateAccentIcons();
+        updateConsolePreview();
+    });
+}
+
+void AppearanceWidget::saveLayout(const QString& setting, const QVariant& value)
+{
+    if (m_loading) {
+        return;
+    }
+    if (!setting.isEmpty()) {
+        APPLICATION->settings()->set(setting, value);
+    }
+    m_ui->layoutPreview->update();
+    emit APPLICATION->layoutChanged();
+}
+
+void AppearanceWidget::resetLayout()
+{
+    for (const QString& setting : s_layoutSettings) {
+        APPLICATION->settings()->reset(setting);
+    }
+    loadLayout();
+    saveLayout({}, {});
+}
+
+void AppearanceWidget::loadLayout()
+{
+    auto* settings = APPLICATION->settings();
+    m_loading = true;
+    const auto select = [settings](QComboBox* box, const QStringList& values, const QString& setting) {
+        box->setCurrentIndex(static_cast<int>(std::max<qsizetype>(0, values.indexOf(settings->get(setting).toString()))));
+    };
+    select(m_ui->playerBox, s_playerSides, "PlayerSide");
+    select(m_ui->panelBox, s_panelSides, "InstancePanelSide");
+    select(m_ui->launchBox, s_launchSides, "LaunchPanelSide");
+    if (!settings->get("LaunchPanelVisible").toBool()) {
+        m_ui->launchBox->setCurrentIndex(static_cast<int>(s_launchSides.indexOf("hidden")));
+    }
+    select(m_ui->playtimeBox, s_playtimeSides, "PlaytimeSide");
+    if (!settings->get("ShowGlobalGameTime").toBool() || !settings->get("StatusBarVisible").toBool()) {
+        m_ui->playtimeBox->setCurrentIndex(static_cast<int>(s_playtimeSides.indexOf("hidden")));
+    }
+    m_ui->playerSizeSlider->setValue(settings->get("PlayerScale").toInt());
+    m_ui->iconSizeSlider->setValue(settings->get("InstanceIconSize").toInt());
+    m_ui->playerTurnsBox->setChecked(settings->get("PlayerTurns").toBool());
+    m_loading = false;
+    m_ui->layoutPreview->update();
 }
 
 void AppearanceWidget::applySettings()
 {
+    m_previous.clear();
+
     SettingsObject* settings = APPLICATION->settings();
     QString consoleFontFamily = m_ui->consoleFont->currentFont().family();
     settings->set("ConsoleFont", consoleFontFamily);
@@ -115,6 +268,17 @@ void AppearanceWidget::applySettings()
 void AppearanceWidget::loadSettings()
 {
     SettingsObject* settings = APPLICATION->settings();
+
+    m_loading = true;
+    const QString mode = settings->get("ColorMode").toString();
+    m_ui->modeBox->setCurrentIndex(mode == "dark" ? 2 : mode == "light" ? 1 : 0);
+    const auto& accents = Graphite::accents();
+    const auto accent = std::ranges::find(accents, settings->get("AccentGem").toString(), &Graphite::Accent::id);
+    m_ui->accentBox->setCurrentIndex(accent != accents.end() ? static_cast<int>(accent - accents.begin()) : 0);
+    m_ui->linesBox->setChecked(settings->get("BackdropLines").toBool());
+    m_loading = false;
+    loadLayout();
+
     QString fontFamily = settings->get("ConsoleFont").toString();
     QFont consoleFont(fontFamily);
     m_ui->consoleFont->setCurrentFont(consoleFont);
@@ -135,113 +299,44 @@ void AppearanceWidget::loadSettings()
 
 void AppearanceWidget::retranslateUi()
 {
+    const QSignalBlocker blocker(this);
     m_ui->retranslateUi(this);
 }
 
-void AppearanceWidget::applyIconTheme(int index)
+void AppearanceWidget::loadCatPacks()
 {
-    auto settings = APPLICATION->settings();
-    auto originalIconTheme = settings->get("IconTheme").toString();
-    auto newIconTheme = m_ui->iconsComboBox->itemData(index).toString();
-    if (originalIconTheme != newIconTheme) {
-        settings->set("IconTheme", newIconTheme);
-        APPLICATION->themeManager()->applyCurrentlySelectedTheme();
+    const QSignalBlocker blocker(m_ui->catPackComboBox);
+    APPLICATION->themeManager()->refresh();
+    m_ui->catPackComboBox->clear();
+    const QString current = APPLICATION->settings()->get("BackgroundCat").toString();
+    for (auto* cat : APPLICATION->themeManager()->getValidCatPacks()) {
+        m_ui->catPackComboBox->addItem(QIcon(cat->path()), cat->name(), cat->id());
+        if (cat->id() == current) {
+            m_ui->catPackComboBox->setCurrentIndex(m_ui->catPackComboBox->count() - 1);
+        }
     }
-}
-
-void AppearanceWidget::applyWidgetTheme(int index)
-{
-    auto settings = APPLICATION->settings();
-    auto originalAppTheme = settings->get("ApplicationTheme").toString();
-    auto newAppTheme = m_ui->widgetStyleComboBox->itemData(index).toString();
-    if (originalAppTheme != newAppTheme) {
-        settings->set("ApplicationTheme", newAppTheme);
-        APPLICATION->themeManager()->applyCurrentlySelectedTheme();
-    }
-
-    updateConsolePreview();
-}
-
-void AppearanceWidget::applyCatTheme(int index)
-{
-    auto settings = APPLICATION->settings();
-    auto originalCat = settings->get("BackgroundCat").toString();
-    auto newCat = m_ui->catPackComboBox->itemData(index).toString();
-    if (originalCat != newCat) {
-        settings->set("BackgroundCat", newCat);
-    }
-
-    APPLICATION->currentCatChanged(index);
     updateCatPreview();
 }
 
-void AppearanceWidget::loadThemeSettings()
+void AppearanceWidget::updateAccentIcons()
 {
-    if (m_themeSettingsLoaded) {
-        return;
+    const auto& accents = Graphite::accents();
+    const bool dark = APPLICATION->themeManager()->isDark();
+    for (int i = 0; i < accents.size(); ++i) {
+        // A stone seen from above
+        QPixmap gem(32, 32);
+        gem.fill(Qt::transparent);
+        QPainter painter(&gem);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::NoPen);
+        const QColor color = dark ? accents[i].onDark : accents[i].onLight;
+        painter.setBrush(color);
+        painter.drawPolygon(QPolygonF{ { 10, 3 }, { 22, 3 }, { 29, 10 }, { 29, 22 }, { 22, 29 }, { 10, 29 }, { 3, 22 }, { 3, 10 } });
+        painter.setBrush(color.lighter(135));
+        painter.drawPolygon(QPolygonF{ { 13, 10 }, { 19, 10 }, { 22, 13 }, { 22, 19 }, { 19, 22 }, { 13, 22 }, { 10, 19 }, { 10, 13 } });
+        painter.end();
+        m_ui->accentBox->setItemIcon(i, gem);
     }
-    m_themeSettingsLoaded = true;
-
-    APPLICATION->themeManager()->refresh();
-
-    m_ui->iconsComboBox->blockSignals(true);
-    m_ui->widgetStyleComboBox->blockSignals(true);
-    m_ui->catPackComboBox->blockSignals(true);
-
-    m_ui->iconsComboBox->clear();
-    m_ui->widgetStyleComboBox->clear();
-    m_ui->catPackComboBox->clear();
-
-    SettingsObject* settings = APPLICATION->settings();
-
-    const QString currentIconTheme = settings->get("IconTheme").toString();
-    const auto iconThemes = APPLICATION->themeManager()->getValidIconThemes();
-
-    {
-        auto restoreOldIconTheme = qScopeGuard([prev = QIcon::themeName()] { QIcon::setThemeName(prev); });
-        const auto sampleIcon = QIcon::fromTheme("appearance");
-        for (int i = 0; i < iconThemes.count(); ++i) {
-            const IconTheme* theme = iconThemes[i];
-
-            QIcon::setThemeName(theme->id());
-            m_ui->iconsComboBox->addItem(sampleIcon.pixmap(32, 32), theme->name(), theme->id());
-
-            if (currentIconTheme == theme->id())
-                m_ui->iconsComboBox->setCurrentIndex(i);
-        }
-    }
-
-    const QString currentTheme = settings->get("ApplicationTheme").toString();
-    auto themes = APPLICATION->themeManager()->getValidApplicationThemes();
-    for (int i = 0; i < themes.count(); ++i) {
-        ITheme* theme = themes[i];
-
-        m_ui->widgetStyleComboBox->addItem(theme->name(), theme->id());
-
-        if (!theme->tooltip().isEmpty())
-            m_ui->widgetStyleComboBox->setItemData(i, theme->tooltip(), Qt::ToolTipRole);
-
-        if (currentTheme == theme->id())
-            m_ui->widgetStyleComboBox->setCurrentIndex(i);
-    }
-
-    if (!m_themesOnly) {
-        const QString currentCat = settings->get("BackgroundCat").toString();
-        const auto cats = APPLICATION->themeManager()->getValidCatPacks();
-        for (int i = 0; i < cats.count(); ++i) {
-            const CatPack* cat = cats[i];
-
-            QIcon catIcon = QIcon(QString("%1").arg(cat->path()));
-            m_ui->catPackComboBox->addItem(catIcon, cat->name(), cat->id());
-
-            if (currentCat == cat->id())
-                m_ui->catPackComboBox->setCurrentIndex(i);
-        }
-    }
-
-    m_ui->iconsComboBox->blockSignals(false);
-    m_ui->widgetStyleComboBox->blockSignals(false);
-    m_ui->catPackComboBox->blockSignals(false);
 }
 
 void AppearanceWidget::updateConsolePreview()
@@ -289,10 +384,13 @@ void AppearanceWidget::updateConsolePreview()
 
 void AppearanceWidget::updateCatPreview()
 {
-    QIcon catPackIcon(APPLICATION->themeManager()->getCatPack());
-    m_ui->catPreview->setIcon(catPackIcon);
-
-    auto effect = dynamic_cast<QGraphicsOpacityEffect*>(m_ui->catPreview->graphicsEffect());
-    if (effect)
-        effect->setOpacity(m_ui->catOpacitySlider->value() / 100.0);
+    const QPixmap cat = QIcon(APPLICATION->themeManager()->getCatPack()).pixmap(QSize(110, 110), devicePixelRatioF());
+    QPixmap faded(cat.size());
+    faded.setDevicePixelRatio(cat.devicePixelRatio());
+    faded.fill(Qt::transparent);
+    QPainter painter(&faded);
+    painter.setOpacity(m_ui->catOpacitySlider->value() / 100.0);
+    painter.drawPixmap(0, 0, cat);
+    painter.end();
+    m_ui->catPreview->setPixmap(faded);
 }

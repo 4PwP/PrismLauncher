@@ -34,6 +34,8 @@
  */
 
 #pragma once
+#include <QPointer>
+
 #include <tools/BaseProfiler.h>
 
 #include "minecraft/MinecraftInstance.h"
@@ -71,6 +73,8 @@ class LaunchController : public Task {
     QString id() const { return m_instance->id(); }
 
     bool abort() override;
+    /// Like abort(), but the user has agreed already
+    bool kill();
 
    private:
     void login();
@@ -94,7 +98,8 @@ class LaunchController : public Task {
     BaseProfilerFactory* m_profiler = nullptr;
     QString m_offlineName;
     MinecraftInstance* m_instance = nullptr;
-    QWidget* m_parentWidget = nullptr;
+    // may be closed while the game is running
+    QPointer<QWidget> m_parentWidget;
     InstanceWindow* m_console = nullptr;
     MinecraftAccountPtr m_accountToUse = nullptr;
     AuthSessionPtr m_session = nullptr;

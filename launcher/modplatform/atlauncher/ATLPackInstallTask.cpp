@@ -79,7 +79,7 @@ PackInstallTask::PackInstallTask(UserInteractionSupport* support, QString packNa
 
 bool PackInstallTask::abort()
 {
-    if (m_abortable) {
+    if (m_jobPtr && m_jobPtr->isRunning()) {
         return m_jobPtr->abort();
     }
     return false;

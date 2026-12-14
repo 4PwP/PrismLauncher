@@ -277,7 +277,7 @@ struct IndexedPack {
     using Ptr = std::shared_ptr<IndexedPack>;
 
     QVariant addonId;
-    ResourceProvider provider;
+    ResourceProvider provider{};
     QString name;
     QString slug;
     QString description;
@@ -319,7 +319,7 @@ struct OverrideDep {
     QString quilt;
     QString fabric;
     QString slug;
-    ModPlatform::ResourceProvider provider;
+    ModPlatform::ResourceProvider provider{};
 };
 
 inline auto getOverrideDeps() -> QList<OverrideDep>

@@ -46,6 +46,7 @@
 #include <QMimeData>
 #include <QSet>
 #include <QStack>
+#include <QThreadPool>
 #include <QTimer>
 #include <QUuid>
 #include <algorithm>
@@ -261,7 +262,8 @@ void InstanceList::setInstanceGroup(const InstanceId& id, GroupId name)
         }
     } else {
         changed = true;
-        m_instanceGroupIndex[id] = name;
+        // The given ID may also be the UUID
+        m_instanceGroupIndex[inst->id()] = name;
     }
 
     if (changed) {
@@ -375,15 +377,10 @@ bool InstanceList::trashInstance(const InstanceId& id)
         return false;
     }
 
-    QString cachedGroupId = m_instanceGroupIndex[id];
+    const QString cachedGroupId = m_instanceGroupIndex.value(id);
 
     qDebug() << "Will trash instance" << id;
     QString trashedLoc;
-
-    if (m_instanceGroupIndex.remove(id) != 0) {
-        decreaseGroupCount(cachedGroupId);
-        saveGroupList();
-    }
 
     if (!FS::trash(inst->instanceRoot(), &trashedLoc)) {
         qWarning() << "Trash of instance" << id << "has not been completely successful...";
@@ -391,6 +388,10 @@ bool InstanceList::trashInstance(const InstanceId& id)
     }
 
     qDebug() << "Instance" << id << "has been trashed by the launcher.";
+    if (m_instanceGroupIndex.remove(id) != 0) {
+        decreaseGroupCount(cachedGroupId);
+        saveGroupList();
+    }
     m_trashHistory.push({ id, inst->instanceRoot(), trashedLoc, cachedGroupId });
 
     // Also trash all of its shortcuts; we remove the shortcuts if trash fails since it is invalid anyway
@@ -470,12 +471,7 @@ void InstanceList::deleteInstance(const InstanceId& id)
         return;
     }
 
-    QString cachedGroupId = m_instanceGroupIndex[id];
-
-    if (m_instanceGroupIndex.remove(id) != 0) {
-        decreaseGroupCount(cachedGroupId);
-        saveGroupList();
-    }
+    const QString cachedGroupId = m_instanceGroupIndex.value(id);
 
     qDebug() << "Will delete instance" << id;
     if (!FS::deletePath(inst->instanceRoot())) {
@@ -484,6 +480,10 @@ void InstanceList::deleteInstance(const InstanceId& id)
     }
 
     qDebug() << "Instance" << id << "has been deleted by the launcher.";
+    if (m_instanceGroupIndex.remove(id) != 0) {
+        decreaseGroupCount(cachedGroupId);
+        saveGroupList();
+    }
 
     for (const auto& [name, filePath, target] : inst->shortcuts()) {
         if (!FS::deletePath(filePath)) {
@@ -815,6 +815,8 @@ void InstanceList::loadGroupList()
     if (!QFileInfo::exists(groupFileName)) {
         QString legacyGroupFileName = FS::PathCombine(primaryDir(), "instgroups.json");
         if (!QFileInfo::exists(legacyGroupFileName)) {
+            // Nothing to load, and no need to try again for every single instance
+            m_groupsLoaded = true;
             return;
         }
         qInfo() << "Migrating instance groups from legacy location" << legacyGroupFileName;
@@ -939,9 +941,15 @@ void InstanceList::on_InstFolderChanged([[maybe_unused]] const Setting& setting,
             m_watcher->addPath(dir);
         }
         m_groupsLoaded = false;
-        beginRemoveRows(QModelIndex(), 0, count());
-        m_instances.erase(m_instances.begin(), m_instances.end());
-        endRemoveRows();
+        if (!m_instances.empty()) {
+            for (auto& instance : m_instances) {
+                // closes their windows
+                instance->invalidate();
+            }
+            beginRemoveRows(QModelIndex(), 0, count() - 1);
+            m_instances.clear();
+            endRemoveRows();
+        }
         emit instancesChanged();
     }
 }
@@ -1054,15 +1062,23 @@ class InstanceStaging : public Task {
     void childFailed(const QString& reason)
     {
         m_backoffTimer.stop();
-        FS::deletePath(m_stagingPath);
+        discardStaged();
         emitFailed(reason);
     }
 
     void childAborted()
     {
         m_backoffTimer.stop();
-        FS::deletePath(m_stagingPath);
+        discardStaged();
         emitAborted();
+    }
+
+    /// There can be thousands of files already, so nobody has to wait for that
+    void discardStaged()
+    {
+        if (!m_stagingPath.isEmpty()) {
+            QThreadPool::globalInstance()->start([path = m_stagingPath] { FS::deletePath(path); });
+        }
     }
 
    private:
@@ -1082,6 +1098,33 @@ class InstanceStaging : public Task {
 Task* InstanceList::wrapInstanceTask(InstanceTask* task)
 {
     return new InstanceStaging(this, task, m_globalSettings);
+}
+
+QString InstanceList::findSameFile(const QString& path, QCryptographicHash::Algorithm algorithm, const QByteArray& hash) const
+{
+    const QFileInfo wanted(path);
+    if (hash.isEmpty()) {
+        return {};
+    }
+    QString name = wanted.fileName();
+    if (name.endsWith(".disabled")) {
+        name.chop(9);
+    }
+    for (const auto& instance : m_instances) {
+        const QString folder = FS::PathCombine(instance->gameRoot(), wanted.dir().dirName());
+        for (const auto* suffix : { "", ".disabled" }) {
+            const QFileInfo candidate(FS::PathCombine(folder, name + suffix));
+            if (!candidate.isFile() || candidate.absoluteFilePath() == wanted.absoluteFilePath()) {
+                continue;
+            }
+            QFile file(candidate.filePath());
+            QCryptographicHash actual(algorithm);
+            if (file.open(QIODevice::ReadOnly) && actual.addData(&file) && actual.result() == hash) {
+                return candidate.absoluteFilePath();
+            }
+        }
+    }
+    return {};
 }
 
 QString InstanceList::getStagedInstancePath(const QString& targetDir)

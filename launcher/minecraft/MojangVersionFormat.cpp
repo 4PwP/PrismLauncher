@@ -45,7 +45,7 @@ using namespace Json;
 static const int CURRENT_MINIMUM_LAUNCHER_VERSION = 18;
 
 namespace {
-Result<QString> optionalString(const QJsonObject& root, const QString& key)
+Result<QString> optionalMojangString(const QJsonObject& root, const QString& key)
 {
     if (root.contains(key)) {
         return requireString(root.value(key));
@@ -56,7 +56,7 @@ Result<QString> optionalString(const QJsonObject& root, const QString& key)
 Result<> readDownloadInfo(MojangDownloadInfo::Ptr out, const QJsonObject& obj)
 {
     // optional, not used
-    TRY_INTO(out->path, optionalString(obj, "path"))
+    TRY_INTO(out->path, optionalMojangString(obj, "path"))
     // required!
     TRY_INTO(out->sha1, requireString(obj, "sha1"))
     TRY_INTO(out->url, requireString(obj, "url"))
@@ -149,12 +149,12 @@ QJsonObject assetIndexToJson(MojangAssetIndexInfo::Ptr info)
 
 Result<> MojangVersionFormat::readVersionProperties(const QJsonObject& in, VersionFile* out)
 {
-    TRY_INTO(out->minecraftVersion, optionalString(in, "id"))
-    TRY_INTO(out->mainClass, optionalString(in, "mainClass"))
-    TRY_INTO(out->minecraftArguments, optionalString(in, "minecraftArguments"))
-    TRY_INTO(out->type, optionalString(in, "type"))
+    TRY_INTO(out->minecraftVersion, optionalMojangString(in, "id"))
+    TRY_INTO(out->mainClass, optionalMojangString(in, "mainClass"))
+    TRY_INTO(out->minecraftArguments, optionalMojangString(in, "minecraftArguments"))
+    TRY_INTO(out->type, optionalMojangString(in, "type"))
 
-    TRY_INTO(out->assets, optionalString(in, "assets"))
+    TRY_INTO(out->assets, optionalMojangString(in, "assets"))
     if (in.contains("assetIndex")) {
         TRY_INTO(out->mojangAssetIndex, requireObject(in, "assetIndex").and_then(assetIndexFromJson))
     } else if (!out->assets.isNull()) {
@@ -271,7 +271,7 @@ QJsonDocument MojangVersionFormat::versionFileToJson(const VersionFilePtr& patch
     writeVersionProperties(patch.get(), root);
     if (!patch->libraries.isEmpty()) {
         QJsonArray array;
-        for (auto value : patch->libraries) {
+        for (const auto& value : patch->libraries) {
             array.append(MojangVersionFormat::libraryToJson(value.get()));
         }
         root.insert("libraries", array);
@@ -297,7 +297,7 @@ Result<LibraryPtr> MojangVersionFormat::libraryFromJson(ProblemContainer& proble
         problems.addProblem(ProblemSeverity::Error, QObject::tr("Library %1 name is broken and cannot be processed.").arg(rawName));
     }
 
-    TRY_INTO(out->m_repositoryURL, optionalString(libObj, "url"))
+    TRY_INTO(out->m_repositoryURL, optionalMojangString(libObj, "url"))
     if (libObj.contains("extract")) {
         out->m_hasExcludes = true;
         TRY_INTO(const auto& extractObj,
@@ -350,7 +350,7 @@ QJsonObject MojangVersionFormat::libraryToJson(Library* library)
         if (!library->m_extractExcludes.isEmpty()) {
             QJsonArray excludes;
             QJsonObject extract;
-            for (auto exclude : library->m_extractExcludes) {
+            for (const auto& exclude : library->m_extractExcludes) {
                 excludes.append(exclude);
             }
             extract.insert("exclude", excludes);

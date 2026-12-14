@@ -28,7 +28,7 @@ QString ModrinthAPI::getModpackIdFromUrl(const QUrl& url)
 
 namespace {
 
-QStringList getModLoaderStrings(const QSet<ModLoaderType>& types)
+QStringList modrinthLoaderNames(const QSet<ModLoaderType>& types)
 {
     QStringList l;
 
@@ -41,10 +41,10 @@ QStringList getModLoaderStrings(const QSet<ModLoaderType>& types)
     return l;
 }
 
-QString getModLoaderFilters(const QSet<ModLoaderType>& types)
+QString modrinthLoaderFilters(const QSet<ModLoaderType>& types)
 {
     QStringList l;
-    for (const auto& loader : getModLoaderStrings(types)) {
+    for (const auto& loader : modrinthLoaderNames(types)) {
         l << QString("\"categories:%1\"").arg(loader);
     }
     return l.join(',');
@@ -107,7 +107,7 @@ QString createFacets(const ResourceAPI::SearchArgs& args)
     QStringList facetsList;
 
     if (!args.loaders.isEmpty()) {
-        auto loaders = getModLoaderFilters(args.loaders);
+        auto loaders = modrinthLoaderFilters(args.loaders);
         if (!loaders.isEmpty()) {
             facetsList.append(QString("[%1]").arg(loaders));
         }
@@ -194,7 +194,7 @@ std::pair<Task::Ptr, QByteArray*> ModrinthAPI::latestVersion(const QString& hash
     QJsonObject bodyObj;
 
     if (!loaders.isEmpty()) {
-        Json::writeStringList(bodyObj, "loaders", getModLoaderStrings(loaders));
+        Json::writeStringList(bodyObj, "loaders", modrinthLoaderNames(loaders));
     }
 
     if (mcVersions.has_value()) {
@@ -232,7 +232,7 @@ std::pair<Task::Ptr, QByteArray*> ModrinthAPI::latestVersions(
     Json::writeString(bodyObj, "algorithm", hashFormat);
 
     if (!loaders.isEmpty()) {
-        Json::writeStringList(bodyObj, "loaders", getModLoaderStrings(loaders));
+        Json::writeStringList(bodyObj, "loaders", modrinthLoaderNames(loaders));
     }
 
     if (mcVersions.has_value()) {
@@ -300,7 +300,7 @@ auto ModrinthAPI::getVersionsURL(const VersionSearchArgs& args) const -> std::op
         getArguments.append(QString("game_versions=[%1]").arg(getGameVersionsString(args.mcVersions.value())));
     }
     if (!args.loaders.isEmpty()) {
-        getArguments.append(QString("loaders=[\"%1\"]").arg(getModLoaderStrings(args.loaders).join("\",\"")));
+        getArguments.append(QString("loaders=[\"%1\"]").arg(modrinthLoaderNames(args.loaders).join("\",\"")));
     }
     getArguments.append(QString("include_changelog=%1").arg(args.includeChangelog ? "true" : "false"));
 
@@ -316,7 +316,7 @@ std::optional<QString> ModrinthAPI::getDependencyURL(const DependencySearchArgs&
                      .arg(BuildConfig.MODRINTH_PROD_URL)
                      .arg(args.dependency.addonId.toString())
                      .arg(mapMCVersionToModrinth(args.mcVersion))
-                     .arg(getModLoaderStrings(args.loader).join("\",\""))
+                     .arg(modrinthLoaderNames(args.loader).join("\",\""))
                      .arg(args.includeChangelog ? "true" : "false");
 }
 

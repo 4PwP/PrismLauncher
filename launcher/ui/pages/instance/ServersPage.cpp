@@ -53,6 +53,7 @@
 #include <tasks/ConcurrentTask.h>
 #include <QFileSystemWatcher>
 #include <QMenu>
+#include <QRegularExpression>
 #include <QTimer>
 
 static const int COLUMN_COUNT = 3;  // 3 , TBD: latency and other nice things.
@@ -154,6 +155,42 @@ static bool serializeServerDat(const QString& filename, nbt::tag_compound* level
     } catch (...) {
         return false;
     }
+}
+
+QList<SavedServer> savedServers(const QString& gameRoot)
+{
+    QList<SavedServer> result;
+    const QString path = FS::PathCombine(gameRoot, "servers.dat");
+    if (!QFileInfo::exists(path)) {
+        return result;
+    }
+    const auto data = parseServersDat(path);
+    if (data == nullptr || !data->has_key("servers", nbt::tag_type::List)) {
+        return result;
+    }
+    for (auto& entry : data->at("servers").as<nbt::tag_list>()) {
+        try {
+            auto& tag = entry.as<nbt::tag_compound>();
+            // Addresses that were only typed in once are remembered as well, but not shown
+            if (tag.has_key("hidden", nbt::tag_type::Byte) && tag["hidden"].as<nbt::tag_byte>().get() != 0) {
+                continue;
+            }
+            const Server server(tag);
+            if (server.m_address.trimmed().isEmpty()) {
+                continue;
+            }
+            static const QRegularExpression s_formatting("\u00a7.");
+            SavedServer saved{ QString(server.m_name).remove(s_formatting).trimmed(), server.m_address.trimmed(), {} };
+            if (saved.name.isEmpty()) {
+                saved.name = saved.address;
+            }
+            saved.icon.loadFromData(server.m_icon);
+            result.append(saved);
+        } catch (const std::exception& e) {
+            qWarning() << "Skipping an invalid entry of" << path << e.what();
+        }
+    }
+    return result;
 }
 
 class ServersModel : public QAbstractListModel {

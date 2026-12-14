@@ -34,6 +34,7 @@
  */
 
 #include "CustomPage.h"
+#include <QToolButton>
 #include "ui_CustomPage.h"
 
 #include <QRadioButton>
@@ -58,7 +59,10 @@ CustomPage::CustomPage(NewInstanceDialog* dialog, QWidget* parent) : QWidget(par
     connect(m_ui->snapshotFilter, &QCheckBox::checkStateChanged, this, &CustomPage::filterChanged);
     connect(m_ui->releaseFilter, &QCheckBox::checkStateChanged, this, &CustomPage::filterChanged);
     connect(m_ui->experimentsFilter, &QCheckBox::checkStateChanged, this, &CustomPage::filterChanged);
-    connect(m_ui->refreshBtn, &QPushButton::clicked, this, &CustomPage::refresh);
+    for (auto* button : { m_ui->refreshBtn, m_ui->loaderRefreshBtn }) {
+        button->setIcon(QIcon::fromTheme("refresh"));
+    }
+    connect(m_ui->refreshBtn, &QToolButton::clicked, this, &CustomPage::refresh);
 
     connect(m_ui->loaderVersionList, &VersionSelectWidget::selectedVersionChanged, this, &CustomPage::setSelectedLoaderVersion);
 
@@ -107,7 +111,7 @@ CustomPage::CustomPage(NewInstanceDialog* dialog, QWidget* parent) : QWidget(par
         });
     }
 
-    connect(m_ui->loaderRefreshBtn, &QPushButton::clicked, this, &CustomPage::loaderRefresh);
+    connect(m_ui->loaderRefreshBtn, &QToolButton::clicked, this, &CustomPage::loaderRefresh);
 }
 
 void CustomPage::openedImpl()

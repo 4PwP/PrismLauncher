@@ -36,6 +36,10 @@
 #include <QPixmapCache>
 #include <iostream>
 
+#if defined(__GLIBC__)
+#include <malloc.h>
+#endif
+
 #include "Application.h"
 
 #if defined Q_OS_WIN32
@@ -49,7 +53,15 @@ int main(int argc, char* argv[])
     console::WindowsConsoleGuard _consoleGuard;
 #endif
 
-    QPixmapCache::setCacheLimit(1024 * 20);
+#if defined(__GLIBC__)
+    // Every thread gets its own heap otherwise, and these hardly ever shrink again
+    mallopt(M_ARENA_MAX, 2);
+    // Large blocks like images go back to the system as soon as they are freed. Setting this keeps the limit from growing.
+    mallopt(M_MMAP_THRESHOLD, 128 * 1024);
+    mallopt(M_TRIM_THRESHOLD, 256 * 1024);
+#endif
+
+    QPixmapCache::setCacheLimit(1024 * 8);
 
     // initialize Qt
     Application app(argc, argv);
@@ -59,14 +71,9 @@ int main(int argc, char* argv[])
             Q_INIT_RESOURCE(multimc);
             Q_INIT_RESOURCE(backgrounds);
             Q_INIT_RESOURCE(documents);
-            Q_INIT_RESOURCE(prismlauncher);
+            Q_INIT_RESOURCE(graphite);
+            Q_INIT_RESOURCE(graphite_theme);
 
-            Q_INIT_RESOURCE(pe_dark);
-            Q_INIT_RESOURCE(pe_light);
-            Q_INIT_RESOURCE(pe_blue);
-            Q_INIT_RESOURCE(pe_colored);
-            Q_INIT_RESOURCE(breeze_dark);
-            Q_INIT_RESOURCE(breeze_light);
             Q_INIT_RESOURCE(flat);
             Q_INIT_RESOURCE(flat_white);
 

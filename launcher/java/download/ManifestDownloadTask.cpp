@@ -27,7 +27,7 @@ struct File {
     QString path;
     QString url;
     QByteArray hash;
-    bool isExec;
+    bool isExec{};
 };
 
 namespace Java {

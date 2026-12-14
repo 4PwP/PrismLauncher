@@ -107,6 +107,9 @@
             </property>
            </widget>
           </item>
+          <item>
+           <widget class="LinkButtons" name="packLinks" native="true"/>
+          </item>
          </layout>
         </item>
        </layout>
@@ -221,6 +224,11 @@
   </layout>
  </widget>
  <customwidgets>
+  <customwidget>
+   <class>LinkButtons</class>
+   <extends>QWidget</extends>
+   <header>ui/widgets/LinkButtons.h</header>
+  </customwidget>
   <customwidget>
    <class>ProjectDescriptionPage</class>
    <extends>QTextBrowser</extends>

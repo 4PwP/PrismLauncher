@@ -126,7 +126,7 @@ CreateShortcutDialog::~CreateShortcutDialog()
 
 void CreateShortcutDialog::on_iconButton_clicked()
 {
-    IconPickerDialog dlg(this);
+    IconPickerDialog dlg(this, m_instance);
     dlg.execWithSelection(InstIconKey);
 
     if (dlg.result() == QDialog::Accepted) {

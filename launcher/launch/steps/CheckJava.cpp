@@ -67,7 +67,7 @@ void CheckJava::executeTask()
         emitFailed(QString("Java path is not valid."));
         return;
     } else {
-        emit logLine("Java path is:\n  " + m_javaPath, MessageLevel::Launcher);
+        emit logLine("Java: " + m_javaPath, MessageLevel::Launcher);
     }
 
     if (JavaUtils::getJavaCheckPath().isEmpty()) {

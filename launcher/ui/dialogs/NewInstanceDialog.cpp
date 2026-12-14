@@ -108,50 +108,16 @@ NewInstanceDialog::NewInstanceDialog(const QString& initialGroup,
 
     // NOTE: m_buttons must be initialized before PageContainer, because it indirectly accesses m_buttons through setSuggestedPack! Do not
     // move this below.
-    m_buttons = new QDialogButtonBox(QDialogButtonBox::Help | QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    m_buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
 
     m_container = new PageContainer(this, {}, this);
     m_container->useSidebarStyle(false);
     m_container->setSizePolicy(QSizePolicy::Policy::Preferred, QSizePolicy::Policy::Expanding);
-    m_container->layout()->setContentsMargins(0, 0, 0, 0);
-    ui->verticalLayout->insertWidget(2, m_container);
+    ui->verticalLayout->insertWidget(1, m_container);
 
-    m_copyTemplateDirCheckbox = new QCheckBox(this);
-    m_copyTemplateDirCheckbox->setText(tr("Use instance template"));
-
-    QString templateDir = APPLICATION->settings()->get("TemplateDir").toString();
-    if (templateDir.isEmpty() || !QDir(templateDir).exists()) {
-        m_copyTemplateDirCheckbox->setChecked(false);
-        m_copyTemplateDirCheckbox->setEnabled(false);
-        m_copyTemplateDirCheckbox->setToolTip(tr("Template directory does not exist."));
-    } else {
-        m_copyTemplateDirCheckbox->setChecked(true);
-        m_copyTemplateDirCheckbox->setEnabled(true);
-
-#ifdef Q_OS_WIN
-        // iterate over files in template directory to only show symlink disclamier when symlinks are actually present
-        bool containsSymlink = false;
-        auto flags = QDirListing::IteratorFlag::Recursive | QDirListing::IteratorFlag::IncludeHidden;
-        for (const auto& entry : QDirListing(templateDir, flags)) {
-            auto path = entry.absoluteFilePath();
-            if (std::filesystem::is_symlink(StringUtils::toStdString(path))) {
-                containsSymlink = true;
-                break;
-            }
-        }
-        if (containsSymlink) {
-            m_copyTemplateDirCheckbox->setIcon(style()->standardIcon(QStyle::SP_VistaShield));
-            m_copyTemplateDirCheckbox->setToolTip(tr("On Windows, symbolic links may require admin permission to create."));
-        }
-#endif
-    }
-
-    auto* checkboxButtonsContainer = new QVBoxLayout(this);
-    checkboxButtonsContainer->addWidget(m_copyTemplateDirCheckbox);
-    checkboxButtonsContainer->setAlignment(m_copyTemplateDirCheckbox, Qt::AlignRight);
-
-    checkboxButtonsContainer->addWidget(m_buttons);
-    m_container->addButtons(checkboxButtonsContainer);
+    m_container->addButtons(m_buttons);
+    // The list next to it shows the same name
+    m_container->setHeaderVisible(false);
 
     connect(m_container, &PageContainer::selectedPageChanged, this, [this](BasePage* /*previous*/, BasePage* /*selected*/) {
         m_buttons->button(QDialogButtonBox::Ok)->setEnabled(m_creationTask && !instName().isEmpty());
@@ -170,12 +136,6 @@ NewInstanceDialog::NewInstanceDialog(const QString& initialGroup,
     cancelButton->setAutoDefault(false);
     cancelButton->setText(tr("Cancel"));
     connect(cancelButton, &QPushButton::clicked, this, &NewInstanceDialog::reject);
-
-    auto* helpButton = m_buttons->button(QDialogButtonBox::Help);
-    helpButton->setDefault(false);
-    helpButton->setAutoDefault(false);
-    helpButton->setText(tr("Help"));
-    connect(helpButton, &QPushButton::clicked, m_container, &PageContainer::help);
 
     if (!url.isEmpty()) {
         QUrl actualUrl(url);
@@ -199,10 +159,11 @@ NewInstanceDialog::NewInstanceDialog(const QString& initialGroup,
     if (APPLICATION->settings()->get("NewInstanceGeometry").isValid()) {
         restoreGeometry(QByteArray::fromBase64(APPLICATION->settings()->get("NewInstanceGeometry").toString().toUtf8()));
     } else {
-        auto* screen = parent->screen();
-        auto geometry = screen->availableSize();
-        resize(width(), qMin(geometry.height() - 50, 710));
+        resize(860, 780);
     }
+    // Big enough for the list of versions to fit without scrolling if the screen allows it
+    const auto available = screen()->availableSize() - QSize(50, 50);
+    resize(size().expandedTo({ 820, 800 }).boundedTo(available));
 
     connect(m_container, &PageContainer::selectedPageChanged, this, &NewInstanceDialog::selectedPageChanged);
 }
@@ -405,7 +366,9 @@ QString NewInstanceDialog::instName() const
 
 bool NewInstanceDialog::copyTemplateDir() const
 {
-    return m_copyTemplateDirCheckbox->isChecked();
+    // Choosing a folder in the settings is all it takes
+    const QString templateDir = APPLICATION->settings()->get("TemplateDir").toString();
+    return !templateDir.isEmpty() && QDir(templateDir).exists();
 }
 
 QString NewInstanceDialog::instGroup() const

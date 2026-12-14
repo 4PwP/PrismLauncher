@@ -45,7 +45,7 @@ ConcurrentTask::ConcurrentTask(QString task_name, int max_concurrent) : Task(), 
 
 ConcurrentTask::~ConcurrentTask()
 {
-    for (auto task : m_doing) {
+    for (const auto& task : m_doing) {
         if (task)
             task->disconnect(this);
     }
@@ -71,21 +71,31 @@ bool ConcurrentTask::abort()
 {
     m_queue.clear();
 
+    if (isFinished()) {
+        return true;
+    }
     if (m_doing.isEmpty()) {
-        // Don't call emitAborted() here, we want to bypass the 'is the task running' check
-        emit aborted();
-        emit finished();
-
+        if (isRunning()) {
+            emitAborted();
+        } else {
+            // Don't call emitAborted() here, we want to bypass the 'is the task running' check
+            emit aborted();
+            emit finished();
+        }
         return true;
     }
 
     bool suceedeed = true;
 
-    QMutableHashIterator<Task*, Task::Ptr> doing_iter(m_doing);
-    while (doing_iter.hasNext()) {
-        auto task = doing_iter.next();
-        disconnect(task->get(), &Task::aborted, this, 0);
-        suceedeed &= (task.value())->abort();
+    // Not the original, as tasks that fail because of this remove themselves
+    const auto doing = m_doing.values();
+    for (const auto& task : doing) {
+        disconnect(task.get(), &Task::aborted, this, nullptr);
+        // Those that didn't get to start yet have nothing to stop
+        suceedeed &= task->getState() == State::Inactive || task->abort();
+    }
+    if (!isRunning()) {
+        return true;
     }
 
     if (suceedeed)
@@ -129,7 +139,7 @@ void ConcurrentTask::executeNextSubTask()
                 emitFailed(reason);
             } else {
                 QStringList failReason;
-                for (auto t : m_failed) {
+                for (const auto& t : m_failed) {
                     auto reason = t->failReason();
                     if (!reason.isEmpty()) {
                         failReason << reason;
@@ -168,7 +178,15 @@ void ConcurrentTask::startSubTask(Task::Ptr next)
 
     updateState();
 
-    QMetaObject::invokeMethod(next.get(), &Task::start, Qt::QueuedConnection);
+    QMetaObject::invokeMethod(
+        this,
+        [this, next] {
+            // Could have been aborted in the meantime
+            if (isRunning() && m_doing.contains(next.get())) {
+                next->start();
+            }
+        },
+        Qt::QueuedConnection);
 }
 
 void ConcurrentTask::subTaskFinished(Task::Ptr task, TaskStepState state)

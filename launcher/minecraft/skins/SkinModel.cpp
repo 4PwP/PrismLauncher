@@ -25,9 +25,9 @@
 
 static void setAlpha(QImage& image, const QRect& region, const int alpha)
 {
-    for (int y = region.top(); y < region.bottom(); ++y) {
+    for (int y = region.top(); y <= region.bottom(); ++y) {
         QRgb* line = reinterpret_cast<QRgb*>(image.scanLine(y));
-        for (int x = region.left(); x < region.right(); ++x) {
+        for (int x = region.left(); x <= region.right(); ++x) {
             QRgb pixel = line[x];
             line[x] = qRgba(qRed(pixel), qGreen(pixel), qBlue(pixel), alpha);
         }

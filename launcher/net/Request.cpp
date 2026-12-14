@@ -67,6 +67,7 @@
 #include "tasks/Task.h"
 
 #include "MMCTime.h"
+#include "FileSystem.h"
 #include "StringUtils.h"
 
 namespace Net {
@@ -120,7 +121,13 @@ void Request::addValidator(Validator* v)
 
 void Request::executeTask()
 {
-    setStatus(tr("Requesting %1").arg(StringUtils::truncateUrlHumanFriendly(m_url, 80)));
+    const QString fileName = m_url.fileName();
+    if (fileName.contains('.')) {
+        setStatus(tr("Downloading %1").arg(fileName));
+    } else {
+        // Usually an API, where the rest of the address doesn't tell much
+        setStatus(tr("Requesting %1").arg(m_url.host()));
+    }
 
     if (m_network == nullptr) {
 #ifdef LAUNCHER_APPLICATION
@@ -135,6 +142,15 @@ void Request::executeTask()
         qCWarning(m_logCat) << getUid().toString() << "Attempt to start an aborted Request:" << m_url.toString();
         emitAborted();
         return;
+    }
+
+    if (m_findLocalSource) {
+        const QString source = std::exchange(m_findLocalSource, nullptr)();
+        if (!source.isEmpty() && FS::shareFile(source, m_localTarget)) {
+            qCDebug(m_logCat) << getUid().toString() << "Reused" << source << "for" << m_localTarget;
+            emitSucceeded();
+            return;
+        }
     }
 
     QNetworkRequest request(m_url);
@@ -197,15 +213,16 @@ void Request::onProgress(qint64 bytesReceived, qint64 bytesTotal)
     auto remainingTimeS =  static_cast<double>(bytesTotal - bytesReceived) / dlSpeedBps;
 
     //: Current amount of bytes downloaded, out of the total amount of bytes in the download
-    QString dlProgress = tr("%1 / %2")
-                             .arg(StringUtils::humanReadableFileSize(bytesReceived))
-                             .arg(StringUtils::humanReadableFileSize(bytesTotal));
+    QString dlProgress = StringUtils::humanReadableFileSize(bytesReceived);
+    if (bytesTotal > 0) {
+        dlProgress = tr("%1 / %2").arg(dlProgress, StringUtils::humanReadableFileSize(bytesTotal));
+    }
 
     QString dlSpeedStr;
-    if (elapsedMs.count() > 0) {
-        auto strEta = bytesTotal > 0 ? Time::humanReadableDuration(remainingTimeS) : tr("unknown");
+    if (elapsedMs.count() > 0 && bytesReceivedSince > 0) {
+        auto strEta = bytesTotal > 0 ? Time::humanReadableDuration(remainingTimeS).trimmed() : tr("unknown");
         //: Download speed, in bytes per second (remaining download time in parenthesis)
-        dlSpeedStr = tr("%1 /s (%2)").arg(StringUtils::humanReadableFileSize(dlSpeedBps)).arg(strEta);
+        dlSpeedStr = tr("%1/s (%2)").arg(StringUtils::humanReadableFileSize(dlSpeedBps)).arg(strEta);
     } else {
         //: Download speed at 0 bytes per second
         dlSpeedStr = tr("0 B/s");
@@ -361,7 +378,7 @@ void Request::downloadFinished()
     }
 
     // handle HTTP redirection first
-    if (handleRedirect()) {
+    if (m_state != State::AbortedByUser && handleRedirect()) {
         qCDebug(m_logCat) << getUid().toString() << "Request redirected:" << m_url.toString();
         return;
     }

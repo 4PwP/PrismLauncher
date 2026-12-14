@@ -40,7 +40,7 @@ auto ExportToZipTask::exportZip() -> Result<>
         return std::unexpected(tr("Failed to open output file: %1").arg(result.error()));
     }
 
-    for (auto fileName : m_extraFiles.keys()) {
+    for (const auto& fileName : m_extraFiles.keys()) {
         if (m_buildZipFuture.isCanceled())
             return {};
         if (const auto result = m_output.addFile(fileName, m_extraFiles[fileName]); !result) {

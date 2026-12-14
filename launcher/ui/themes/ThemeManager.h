@@ -23,9 +23,8 @@
 #include <QString>
 #include <memory>
 
-#include "IconTheme.h"
 #include "ui/themes/CatPack.h"
-#include "ui/themes/ITheme.h"
+#include "ui/themes/GraphiteTheme.h"
 
 inline auto themeDebugLog() {
     return qDebug() << "[Theme]";
@@ -39,16 +38,12 @@ class ThemeManager {
     ThemeManager();
     ~ThemeManager();
 
-    QList<IconTheme*> getValidIconThemes();
-    QList<ITheme*> getValidApplicationThemes();
-    bool isValidIconTheme(const QString& id);
-    bool isValidApplicationTheme(const QString& id);
-    QDir getIconThemesFolder();
-    QDir getApplicationThemesFolder();
     QDir getCatPacksFolder();
+
+    /// Applies light or dark mode along with all other settings that belong to the appearance
     void applyCurrentlySelectedTheme(bool initial = false);
-    void setIconTheme(const QString& name);
-    void setApplicationTheme(const QString& name, bool initial = false);
+    bool isDark() const;
+    void toggleDarkMode();
 
     /// @brief Returns the background based on selected and with events (Birthday, XMas, etc.)
     /// @param catName Optional, if you need a specific background.
@@ -58,27 +53,18 @@ class ThemeManager {
 
     const LogColors& getLogColors() { return m_logColors; }
 
+    /// Looks for cat packs again
     void refresh();
 
    private:
-    std::map<QString, std::unique_ptr<ITheme>> m_themes;
-    std::map<QString, IconTheme> m_icons;
-    QDir m_iconThemeFolder{"iconthemes"};
-    QDir m_applicationThemeFolder{"themes"};
-    QDir m_catPacksFolder{"catpacks"};
+    GraphiteTheme m_lightTheme{ GraphiteTheme::Variant::Light };
+    GraphiteTheme m_darkTheme{ GraphiteTheme::Variant::Dark };
+    QDir m_catPacksFolder{ "catpacks" };
     std::map<QString, std::unique_ptr<CatPack>> m_catPacks;
-    QPalette m_defaultPalette;
-    QString m_defaultStyle;
     LogColors m_logColors;
 
-    void initializeThemes();
     void initializeCatPacks();
-    QString addTheme(std::unique_ptr<ITheme> theme);
-    ITheme* getTheme(const QString& themeId);
-    QString addIconTheme(IconTheme theme);
     QString addCatPack(std::unique_ptr<CatPack> catPack);
-    void initializeIcons();
-    void initializeWidgets();
 
     // On non-Mac systems, this is a no-op.
     void setTitlebarColorOnMac(WId windowId, const QColor& color);
@@ -90,7 +76,4 @@ class ThemeManager {
 #ifdef Q_OS_MACOS
     NSObject* m_windowTitlebarObserver = nullptr;
 #endif
-
-    static inline const QStringList s_builtinIcons{"pe_colored",  "pe_light", "pe_dark",    "pe_blue", "breeze_light",
-                                                   "breeze_dark", "flat",     "flat_white", "multimc"};
 };

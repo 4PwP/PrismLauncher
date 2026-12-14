@@ -1,0 +1,28 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+    <qresource prefix="/graphite">
+        <file>graphite.qss</file>
+        <file>ui/check-dark.svg</file>
+        <file>ui/check-light.svg</file>
+        <file>ui/chevron-down-dark.svg</file>
+        <file>ui/chevron-down-light.svg</file>
+        <file>ui/chevron-right-dark.svg</file>
+        <file>ui/chevron-right-light.svg</file>
+        <file>ui/chevron-up-dark.svg</file>
+        <file>ui/chevron-up-light.svg</file>
+        <file>ui/dash-dark.svg</file>
+        <file>ui/dash-light.svg</file>
+        <file>ui/moon.svg</file>
+        <file>ui/sun.svg</file>
+        <file>ui/tick-dark.svg</file>
+        <file>ui/tick-light.svg</file>
+        <file>fonts/IBMPlexSans-Bold.otf</file>
+        <file>fonts/IBMPlexSans-Medium.otf</file>
+        <file>fonts/IBMPlexSans-Regular.otf</file>
+        <file>fonts/IBMPlexSans-SemiBold.otf</file>
+        <file>ui/switch-off-dark.svg</file>
+        <file>ui/switch-off-light.svg</file>
+        <file>ui/switch-on-dark.svg</file>
+        <file>ui/switch-on-light.svg</file>
+    </qresource>
+</RCC>

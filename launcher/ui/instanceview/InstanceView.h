@@ -103,6 +103,8 @@ class InstanceView : public QAbstractItemView {
     void mouseDoubleClickEvent(QMouseEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
+    void changeEvent(QEvent* event) override;
+    bool viewportEvent(QEvent* event) override;
 
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dragMoveEvent(QDragMoveEvent* event) override;
@@ -125,7 +127,6 @@ class InstanceView : public QAbstractItemView {
     int m_bottomMargin = 5;
     int m_categoryMargin = 5;
     int m_spacing = 5;
-    int m_itemWidth = 100;
     int m_currentItemsPerRow = -1;
     int m_currentCursorColumn = -1;
     mutable QCache<int, QRect> m_geometryCache;
@@ -134,9 +135,10 @@ class InstanceView : public QAbstractItemView {
     // point where the currently active mouse action started in geometry coordinates
     QPoint m_pressedPosition;
     QPersistentModelIndex m_pressedIndex;
-    bool m_pressedAlreadySelected;
-    VisualGroup* m_pressedCategory;
-    QItemSelectionModel::SelectionFlag m_ctrlDragSelectionFlag;
+    QPersistentModelIndex m_hoveredIndex;
+    bool m_pressedAlreadySelected = false;
+    VisualGroup* m_pressedCategory = nullptr;
+    QItemSelectionModel::SelectionFlag m_ctrlDragSelectionFlag = QItemSelectionModel::NoUpdate;
     QPoint m_lastDragPosition;
 
     VisualGroup* category(const QModelIndex& index) const;
@@ -148,6 +150,7 @@ class InstanceView : public QAbstractItemView {
 
    private: /* methods */
     int itemWidth() const;
+    void setHoveredIndex(const QModelIndex& index);
     int calculateItemsPerRow() const;
     int verticalScrollToValue(const QModelIndex& index, const QRect& rect, QListView::ScrollHint hint) const;
     QPixmap renderToPixmap(const QModelIndexList& indices, QRect* r) const;

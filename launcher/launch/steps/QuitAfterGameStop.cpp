@@ -22,5 +22,10 @@
 
 void QuitAfterGameStop::executeTask()
 {
+    if (m_parent->instance()->runningCount() > 1) {
+        // Other copies of the game are still running
+        emitSucceeded();
+        return;
+    }
     APPLICATION->quit();
 }

@@ -45,7 +45,7 @@
 namespace ShortcutUtils {
 /// A struct to hold parameters for creating a shortcut
 struct Shortcut {
-    BaseInstance* instance;
+    BaseInstance* instance{};
     QString name;
     QString targetString;
     QWidget* parent = nullptr;

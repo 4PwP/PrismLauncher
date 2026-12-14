@@ -40,11 +40,11 @@ class VariableSizedImageObject final : public QObject, public QTextObjectInterfa
     Q_INTERFACES(QTextObjectInterface)
 
     struct ImageMetadata {
-        int posInDocument;
+        int posInDocument{};
         QUrl url;
         QImage image;
-        int width;
-        int height;
+        int width{};
+        int height{};
     };
 
    public:
@@ -78,7 +78,7 @@ class VariableSizedImageObject final : public QObject, public QTextObjectInterfa
 
    private:
     struct AnimatedImage {
-        QMovie* movie;
+        QMovie* movie{};
         QRectF dirtyRect;
     };
 

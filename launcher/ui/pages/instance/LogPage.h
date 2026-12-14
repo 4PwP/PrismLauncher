@@ -46,6 +46,8 @@ namespace Ui {
 class LogPage;
 }
 class QTextCharFormat;
+class QAction;
+class QToolButton;
 
 class LogFormatProxyModel : public QIdentityProxyModel {
    public:
@@ -76,21 +78,20 @@ class LogPage : public QWidget, public BasePage {
    private slots:
     void on_btnPaste_clicked();
     void on_btnCopy_clicked();
-    void on_btnClear_clicked();
-    void on_btnBottom_clicked();
-
-    void on_trackLogCheckbox_clicked(bool checked);
-    void on_wrapCheckbox_clicked(bool checked);
-    void on_colorCheckbox_clicked(bool checked);
-
-    void on_findButton_clicked();
+    void clear();
+    void find();
     void findActivated();
     void findNextActivated();
     void findPreviousActivated();
 
     void onInstanceLaunchTaskChanged(LaunchTask* proc);
 
+   protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
    private:
+    void updateGames();
+    void placeToBottomButton();
     void modelStateToUI();
     void UIToModelState();
     void setInstanceLaunchTaskChanged(LaunchTask* proc, bool initial);
@@ -98,7 +99,13 @@ class LogPage : public QWidget, public BasePage {
    private:
     Ui::LogPage* ui;
     BaseInstance* m_instance;
-    LaunchTask* m_process;
+    LaunchTask* m_process = nullptr;
+
+    QAction* m_follow;
+    QAction* m_wrap;
+    QAction* m_color;
+    QAction* m_clear;
+    QToolButton* m_toBottom;
 
     LogFormatProxyModel* m_proxy;
     shared_qobject_ptr<LogModel> m_model;

@@ -84,11 +84,13 @@ QString EnsureMetadataTask::getExistingHash(Resource* resource)
 
 bool EnsureMetadataTask::abort()
 {
-    // Prevent sending signals to a dead object
-    QObject::disconnect(this, nullptr, nullptr, nullptr);
-
     if (m_currentTask) {
-        return m_currentTask->abort();
+        // It would continue with the next step otherwise
+        m_currentTask->disconnect(this);
+        m_currentTask->abort();
+    }
+    if (isRunning()) {
+        emitAborted();
     }
     return true;
 }

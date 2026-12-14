@@ -5,6 +5,7 @@
 #include <QDebug>
 #include <QIcon>
 #include <QPainter>
+#include <QPainterPath>
 #include "Common.h"
 
 ProjectItemDelegate::ProjectItemDelegate(QWidget* parent) : QStyledItemDelegate(parent) {}
@@ -24,17 +25,10 @@ void ProjectItemDelegate::paint(QPainter* painter, const QStyleOptionViewItem& o
 
     auto rect = opt.rect;
 
-    bool windows = style->objectName().startsWith("windows");
+    style->drawPrimitive(QStyle::PE_PanelItemViewItem, &opt, painter, opt.widget);
 
-    if (!windows)
-        style->drawPrimitive(QStyle::PE_PanelItemViewItem, &opt, painter, opt.widget);
-
-    if (isSelected) {
-        if (windows)
-            painter->fillRect(rect, opt.palette.highlight());
-
-        painter->setPen(opt.palette.highlightedText().color());
-    }
+    // The highlight is only a tint, so the text keeps its color
+    painter->setPen(opt.palette.text().color());
 
     if (opt.features & QStyleOptionViewItem::HasCheckIndicator) {
         QStyleOptionViewItem checkboxOpt = makeCheckboxStyleOption(opt, style);
@@ -70,12 +64,18 @@ void ProjectItemDelegate::paint(QPainter* painter, const QStyleOptionViewItem& o
 
         // Prevent 'scaling null pixmap' warnings
         if (icon_width > 0 && icon_height > 0) {
+            painter->save();
+            QPainterPath outline;
+            outline.addRoundedRect(QRectF(x, y, icon_width, icon_height), 9, 9);
+            painter->setRenderHint(QPainter::Antialiasing);
+            painter->setClipPath(outline);
             opt.icon.paint(painter, x, y, icon_width, icon_height);
+            painter->restore();
         }
     }
 
     // Change the rect so that funther painting is easier
-    auto remaining_width = rect.width() - icon_width - 2 * icon_x_margin;
+    auto remaining_width = rect.width() - icon_width - 2 * icon_x_margin - 8;
     rect.setRect(rect.x() + icon_width + 2 * icon_x_margin, rect.y(), remaining_width, rect.height());
 
     int title_height = 0;
@@ -93,10 +93,13 @@ void ProjectItemDelegate::paint(QPainter* painter, const QStyleOptionViewItem& o
             title = tr("%1 [installed]").arg(title);
         }
 
-        font.setPointSize(font.pointSize() + 2);
+        font.setPointSize(font.pointSize() + 1);
+        font.setWeight(isChecked ? QFont::Bold : QFont::DemiBold);
         painter->setFont(font);
 
-        title_height = QFontMetrics(font).height();
+        const QFontMetrics titleMetrics(font);
+        title_height = titleMetrics.height();
+        title = titleMetrics.elidedText(title, Qt::ElideRight, remaining_width - 6);
 
         // On the top, aligned to the left after the icon
         painter->drawText(rect.x(), rect.y() + title_height, title);
@@ -141,6 +144,10 @@ void ProjectItemDelegate::paint(QPainter* painter, const QStyleOptionViewItem& o
             description_y -= opt.fontMetrics.height() / 2;
         else
             description_y -= opt.fontMetrics.height();
+
+        auto color = painter->pen().color();
+        color.setAlphaF(color.alphaF() * 0.7F);
+        painter->setPen(color);
 
         // On the bottom, aligned to the left after the icon, and featuring at most two lines of text (with some margin space to spare)
         painter->drawText(description_x, description_y, remaining_width, num_lines * opt.fontMetrics.height(), Qt::TextWordWrap,

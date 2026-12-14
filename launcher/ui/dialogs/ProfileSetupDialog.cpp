@@ -250,7 +250,7 @@ struct MojangError {
 
     QString rawError;
     QJsonParseError parseError;
-    bool fullyParsed;
+    bool fullyParsed{};
 
     QString path;
     QString error;

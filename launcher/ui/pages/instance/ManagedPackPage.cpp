@@ -108,8 +108,10 @@ void ManagedPackPage::openedImpl()
     ui->urlLine->hide();
     ui->packName->setText(m_inst->getManagedPackName());
     ui->packVersion->setText(m_inst->getManagedPackVersionName());
-    ui->packOrigin->setText(tr("Website: <a href=%1>%2</a>    |    Pack ID: %3    |    Version ID: %4")
-                                .arg(url(), displayName(), m_inst->getManagedPackID(), m_inst->getManagedPackVersionID()));
+    ui->packOrigin->setText(tr("%1    |    Pack ID: %2    |    Version ID: %3")
+                                .arg(displayName(), m_inst->getManagedPackID(), m_inst->getManagedPackVersionID()));
+
+    ui->packLinks->setLinks({ { tr("Website"), url() } });
 
     parseManagedPack();
 }

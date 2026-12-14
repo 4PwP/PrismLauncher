@@ -35,6 +35,7 @@
 
 #pragma once
 
+#include <QCryptographicHash>
 #include <QAbstractListModel>
 #include <QHash>
 #include <QList>
@@ -134,6 +135,9 @@ class InstanceList : public QAbstractListModel {
      * Create a new empty staging area for instance creation and @return a path/key top commit it later.
      * Used by instance manipulation tasks.
      */
+    /// A file with the same name, kind of folder and contents as the one that is about to be created, from any instance
+    QString findSameFile(const QString& path, QCryptographicHash::Algorithm algorithm, const QByteArray& hash) const;
+
     QString getStagedInstancePath(const QString& targetDir);
 
     /**

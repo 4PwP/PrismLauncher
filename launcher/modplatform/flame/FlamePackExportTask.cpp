@@ -434,7 +434,7 @@ QByteArray FlamePackExportTask::generateIndex()
     obj["minecraft"] = version;
 
     QJsonArray files;
-    for (auto mod : resolvedFiles) {
+    for (const auto& mod : resolvedFiles) {
         QJsonObject file;
         file["projectID"] = mod.addonId;
         file["fileID"] = mod.version;
@@ -449,7 +449,7 @@ QByteArray FlamePackExportTask::generateIndex()
 QByteArray FlamePackExportTask::generateHTML()
 {
     QString content = "";
-    for (auto mod : resolvedFiles) {
+    for (const auto& mod : resolvedFiles) {
         if (mod.isMod) {
             content += QString(TEMPLATE)
                            .replace("{name}", mod.name.toHtmlEscaped())

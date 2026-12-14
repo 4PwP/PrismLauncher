@@ -72,6 +72,7 @@ class ResourceDownloadDialog : public QDialog, public BasePageProvider {
                                                   bool suppressInitialSearch = false);
 
     void initializeContainer();
+    QSize defaultSize() const;
     void connectButtons();
 
     // String that gets appended to the download dialog title ("Download " + resourcesString())

@@ -15,7 +15,7 @@ class JavaChecker : public Task {
 
     struct Result {
         QString path;
-        int id;
+        int id{};
         QString mojangPlatform;
         QString realPlatform;
         JavaVersion javaVersion;

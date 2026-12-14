@@ -225,13 +225,17 @@ ModDetails ReadMCModTOML(const QByteArray& contents)
     if (!license.isEmpty())
         details.licenses.append(ModLicense(license));
 
-    QString logoFile = "";
-    if (auto logoFileDatum = tomlData["logoFile"].as_string()) {
-        logoFile = QString::fromStdString(logoFileDatum->get());
-    } else if (auto logoFileDatumMods = (*modsTable)["logoFile"].as_string()) {
-        logoFile = QString::fromStdString(logoFileDatumMods->get());
+    // NeoForge has square icons in addition to logos, which can be wide banners
+    for (const auto* key : { "iconFile", "logoFile" }) {
+        auto datum = tomlData[key].as_string();
+        if (datum == nullptr) {
+            datum = (*modsTable)[key].as_string();
+        }
+        if (datum != nullptr && !datum->get().empty()) {
+            details.icon_file = QString::fromStdString(datum->get());
+            break;
+        }
     }
-    details.icon_file = logoFile;
 
     auto parseDep = [&details](toml::array* dependencies) {
         static const QStringList ignoreModIds = { "", "forge", "neoforge", "minecraft" };
@@ -368,7 +372,7 @@ ModDetails ReadFabricModInfo(const QByteArray& contents)
             auto depends = object.value("depends");
             if (depends.isObject()) {
                 auto obj = depends.toObject();
-                for (auto key : obj.keys()) {
+                for (const auto& key : obj.keys()) {
                     if (key != "fabricloader" && key != "minecraft" && !key.startsWith("fabric-")) {
                         details.dependencies.append(key);
                     }

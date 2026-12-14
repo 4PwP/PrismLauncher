@@ -412,7 +412,7 @@ void LaunchController::launchInstance()
     {
         auto versionString = QString("%1 version: %2 (%3)")
                                  .arg(BuildConfig.LAUNCHER_DISPLAYNAME, BuildConfig.printableVersionString(), BuildConfig.BUILD_PLATFORM);
-        m_launcher->prependStep(makeShared<TextPrint>(m_launcher, versionString + "\n", MessageLevel::Launcher));
+        m_launcher->prependStep(makeShared<TextPrint>(m_launcher, versionString, MessageLevel::Launcher));
     }
     m_launcher->start();
 }
@@ -427,8 +427,8 @@ void LaunchController::readyForLaunch()
     QString error;
     if (!m_profiler->check(&error)) {
         m_launcher->abort();
-        emitFailed("Profiler startup failed!");
         QMessageBox::critical(m_parentWidget, tr("Error!"), tr("Profiler check for %1 failed: %2").arg(m_profiler->name(), error));
+        emitFailed("Profiler startup failed!");
         return;
     }
     BaseProfiler* profilerInstance = m_profiler->createProfiler(m_launcher->instance(), this);
@@ -503,4 +503,9 @@ bool LaunchController::abort()
         return m_launcher->abort();
     }
     return false;
+}
+
+bool LaunchController::kill()
+{
+    return m_launcher == nullptr || (m_launcher->canAbort() && m_launcher->abort());
 }

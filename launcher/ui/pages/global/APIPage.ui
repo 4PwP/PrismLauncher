@@ -302,19 +302,26 @@
            </widget>
           </item>
           <item>
-           <widget class="QLineEdit" name="modrinthToken">
-            <property name="enabled">
-             <bool>true</bool>
-            </property>
-            <property name="placeholderText">
-             <string>Use None</string>
-            </property>
-           </widget>
+           <layout class="QHBoxLayout" name="modrinthTokenLayout" stretch="1,0">
+            <item>
+             <widget class="QLineEdit" name="modrinthToken">
+              <property name="enabled">
+               <bool>true</bool>
+              </property>
+              <property name="placeholderText">
+               <string>Use None</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="LinkButtons" name="modrinthLinks" native="true"/>
+            </item>
+           </layout>
           </item>
           <item>
            <widget class="QLabel" name="label_8">
             <property name="text">
-             <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Note: you only need to set this to access private data. Read the &lt;a href=&quot;https://docs.modrinth.com/api/#authentication&quot;&gt;documentation&lt;/a&gt; for more information.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+             <string>Only needed to access private data.</string>
             </property>
             <property name="wordWrap">
              <bool>true</bool>
@@ -451,6 +458,13 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>LinkButtons</class>
+   <extends>QWidget</extends>
+   <header>ui/widgets/LinkButtons.h</header>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

@@ -37,6 +37,7 @@
 
 #include "MinecraftInstance.h"
 #include "Application.h"
+#include "ui/pages/instance/ServersPage.h"
 #include "BuildConfig.h"
 #include "Json.h"
 #include "QObjectPtr.h"
@@ -310,8 +311,67 @@ QSet<QString> MinecraftInstance::traits() const
 }
 
 // FIXME: move UI code out of MinecraftInstance
+void MinecraftInstance::launchOrLaunchAnother(MinecraftTarget::Ptr target, const MinecraftAccountPtr& account)
+{
+    if (isRunning()) {
+        APPLICATION->launchAnother(this, std::move(target), account);
+    } else {
+        APPLICATION->launch(this, LaunchMode::Normal, std::move(target), account);
+    }
+}
+
+void MinecraftInstance::addServerActions(QMenu* menu)
+{
+    for (const auto& server : savedServers(gameRoot())) {
+        // Names are not mnemonics
+        auto* action = menu->addAction(server.icon.isNull() ? QIcon::fromTheme("server") : QIcon(server.icon),
+                                       tr("Join %1").arg(QString(server.name).replace('&', "&&")), this, [this, address = server.address] {
+                                           launchOrLaunchAnother(std::make_shared<MinecraftTarget>(MinecraftTarget::parse(address, false)), nullptr);
+                                       });
+        action->setToolTip(server.address);
+    }
+}
+
+void MinecraftInstance::addLaunchActions(QMenu* menu)
+{
+    const QString label = isRunning() ? tr("Launch &Another") : tr("&Launch");
+    const auto launchNormally = [this] { launchOrLaunchAnother(nullptr, nullptr); };
+
+    auto* submenu = new QMenu(label, menu);
+    addServerActions(submenu);
+    if (const auto* accounts = APPLICATION->accounts(); accounts->count() > 1) {
+        // Servers only let every account in once, so another copy likely needs a different one
+        submenu->addSeparator();
+        for (int i = 0; i < accounts->count(); i++) {
+            const MinecraftAccountPtr account = accounts->at(i);
+            const QPixmap face = account->getFace();
+            submenu->addAction(face.isNull() ? QIcon::fromTheme("noaccount") : QIcon(face),
+                               tr("Launch as %1").arg(QString(account->displayName()).replace('&', "&&")), this,
+                               [this, account] { launchOrLaunchAnother(nullptr, account); });
+        }
+    }
+
+    if (submenu->isEmpty()) {
+        delete submenu;
+        menu->addAction(label, this, launchNormally)->setEnabled(!hasVersionBroken());
+        return;
+    }
+    auto* first = submenu->actions().first();
+    auto* normal = new QAction(label, submenu);
+    connect(normal, &QAction::triggered, this, launchNormally);
+    submenu->insertAction(first, normal);
+    submenu->insertSeparator(first);
+    submenu->setEnabled(!hasVersionBroken());
+    menu->addMenu(submenu);
+}
+
 void MinecraftInstance::populateLaunchMenu(QMenu* menu)
 {
+    if (isRunning()) {
+        addLaunchActions(menu);
+        return;
+    }
+
     QAction* normalLaunch = menu->addAction(tr("&Launch"));
     normalLaunch->setShortcut(QKeySequence::Open);
     QAction* normalLaunchOffline = menu->addAction(tr("Launch &Offline"));
@@ -339,6 +399,14 @@ void MinecraftInstance::populateLaunchMenu(QMenu* menu)
             connect(action, &QAction::triggered, this,
                     [this, account] { APPLICATION->launch(this, LaunchMode::Normal, nullptr, account); });
         }
+    }
+
+    auto* serverMenu = new QMenu(tr("&Join Server"), menu);
+    addServerActions(serverMenu);
+    if (serverMenu->isEmpty()) {
+        delete serverMenu;
+    } else {
+        menu->addMenu(serverMenu);
     }
 
     QString profilersTitle = tr("Profilers");
@@ -761,7 +829,7 @@ QStringList MinecraftInstance::processMinecraftArgs(AuthSessionPtr session, Mine
 {
     auto profile = m_components->getProfile();
     auto args = profile->getMinecraftArguments().split(' ', Qt::SkipEmptyParts);
-    for (auto tweaker : profile->getTweakers()) {
+    for (const auto& tweaker : profile->getTweakers()) {
         args << "--tweakClass" << tweaker;
     }
 
@@ -830,7 +898,7 @@ QString MinecraftInstance::createLaunchScript(AuthSessionPtr session, MinecraftT
     }
 
     // generic minecraft params
-    for (auto param : processMinecraftArgs(session, nullptr /* When using a launch script, the server parameters are handled by it*/
+    for (const auto& param : processMinecraftArgs(session, nullptr /* When using a launch script, the server parameters are handled by it*/
                                            )) {
         launchScript += "param " + param + "\n";
     }
@@ -885,7 +953,7 @@ QString MinecraftInstance::createLaunchScript(AuthSessionPtr session, MinecraftT
         launchScript += "sessionId " + session->session + "\n";
     }
 
-    for (auto trait : profile->getTraits()) {
+    for (const auto& trait : profile->getTraits()) {
         launchScript += "traits " + trait + "\n";
     }
 
@@ -962,7 +1030,7 @@ QStringList MinecraftInstance::verboseDescription(AuthSessionPtr session, Minecr
     auto alltraits = traits();
     if (alltraits.size()) {
         out << "Traits:";
-        for (auto trait : alltraits) {
+        for (const auto& trait : alltraits) {
             out << indent + trait;
         }
         out << emptyLine;
@@ -985,21 +1053,22 @@ QStringList MinecraftInstance::verboseDescription(AuthSessionPtr session, Minecr
 
     // libraries and class path.
     {
-        out << "Libraries:";
         QStringList jars, nativeJars;
         profile->getLibraryFiles(runtimeContext(), jars, nativeJars, getLocalLibraryPath(), binRoot());
-        for (auto file : jars) {
-            out << indent + file;
-        }
-        out << emptyLine;
-        out << "Native libraries:";
-        for (auto file : nativeJars) {
-            out << indent + file;
-        }
-        out << emptyLine;
+        // Hundreds of paths that are always the same, only those that cause trouble are worth a line
+        const auto printFiles = [&out](const QString& label, const QStringList& files) {
+            out << QString("%1: %2").arg(label).arg(files.size());
+            for (const auto& file : files) {
+                if (!QFileInfo::exists(file)) {
+                    out << "  missing: " + file;
+                }
+            }
+        };
+        printFiles("Libraries", jars);
+        printFiles("Native libraries", nativeJars);
     }
 
-    out << "Natives path:" << indent + getNativePath() << emptyLine;
+    out << "Natives folder: " + getNativePath() << emptyLine;
 
     // minecraft arguments
     auto params = processMinecraftArgs(nullptr, targetToJoin);
@@ -1151,7 +1220,7 @@ LaunchTask* MinecraftInstance::createLaunchTask(AuthSessionPtr session, Minecraf
 
     // print a header
     {
-        process->appendStep(makeShared<TextPrint>(pptr, "Minecraft folder is:\n  " + gameRoot() + "\n", MessageLevel::Launcher));
+        process->appendStep(makeShared<TextPrint>(pptr, "Minecraft folder: " + gameRoot(), MessageLevel::Launcher));
     }
 
     // create the .minecraft folder and server-resource-packs (workaround for Minecraft bug MCL-3732)
@@ -1210,7 +1279,7 @@ LaunchTask* MinecraftInstance::createLaunchTask(AuthSessionPtr session, Minecraf
     // if we aren't in offline mode
     if (session->launchMode != LaunchMode::Offline) {
         process->appendStep(makeShared<ClaimAccount>(pptr, session));
-        for (auto t : createUpdateTask()) {
+        for (const auto& t : createUpdateTask()) {
             process->appendStep(makeShared<TaskStepWrapper>(pptr, t));
         }
     } else {
@@ -1268,9 +1337,12 @@ LaunchTask* MinecraftInstance::createLaunchTask(AuthSessionPtr session, Minecraf
     if (m_settings->get("QuitAfterGameStop").toBool()) {
         process->appendStep(makeShared<QuitAfterGameStop>(pptr));
     }
-    m_launchProcess = std::move(process);
-    emit launchTaskChanged(m_launchProcess.get());
-    return m_launchProcess.get();
+    // Only those that still run are of interest from now on
+    std::erase_if(m_launchTasks, [](const auto& task) { return task->hasEnded(); });
+    process->setNumber(m_launchTasks.empty() ? 1 : m_launchTasks.back()->number() + 1);
+    m_launchTasks.push_back(std::move(process));
+    emit launchTaskChanged(pptr);
+    return pptr;
 }
 
 JavaVersion MinecraftInstance::getJavaVersion()
@@ -1358,7 +1430,7 @@ QList<Mod*> MinecraftInstance::getJarMods() const
 {
     auto profile = m_components->getProfile();
     QList<Mod*> mods;
-    for (auto jarmod : profile->getJarMods()) {
+    for (const auto& jarmod : profile->getJarMods()) {
         QStringList jar, temp1, temp2, temp3;
         jarmod->getApplicableFiles(runtimeContext(), jar, temp1, temp2, temp3, jarmodsPath().absolutePath());
         // QString filePath = jarmodsPath().absoluteFilePath(jarmod->filename(currentSystem));

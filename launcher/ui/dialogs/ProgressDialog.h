@@ -36,6 +36,7 @@
 #pragma once
 
 #include <QDialog>
+#include <QTimer>
 #include <QHash>
 #include <QUuid>
 #include <memory>
@@ -84,16 +85,22 @@ class ProgressDialog : public QDialog {
     void on_skipButton_clicked(bool checked);
 
    protected:
-    virtual void keyPressEvent(QKeyEvent* e);
-    virtual void closeEvent(QCloseEvent* e);
+    void keyPressEvent(QKeyEvent* e) override;
+    void closeEvent(QCloseEvent* e) override;
+    bool event(QEvent* event) override;
 
    private:
+    /// Closes as soon as the task lets go
+    void requestAbort();
+
     bool handleImmediateResult(QDialog::DialogCode& result);
+    void updateVisibleSteps();
     void addTaskProgress(TaskStepProgress const& progress);
 
    private:
     Ui::ProgressDialog* ui;
 
+    QTimer m_abortTimer;
     Task* m_task;
 
     QList<QMetaObject::Connection> m_taskConnections;

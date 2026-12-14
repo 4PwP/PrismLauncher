@@ -111,23 +111,90 @@ class LoggingOAuthHttpServerReplyHandler final : public QOAuthHttpServerReplyHan
     }
 };
 
+namespace {
+/// What the browser shows after signing in. Everything is part of the page, as nothing else gets served.
+QString successPage()
+{
+    QString page = QStringLiteral(R"HTML(<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>@title@</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --surface: #f8f9ff; --container: #eceef8; --on-surface: #191b23; --on-variant: #444756;
+  --primary: #2b46d8; --primary-container: #dfe1ff; --on-primary-container: #07186e; --shape: #dfe1ff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #111319; --container: #1d2027; --on-surface: #e2e2ec; --on-variant: #c5c6d6;
+    --primary: #bac3ff; --primary-container: #2c3a8c; --on-primary-container: #dfe1ff; --shape: #1a2044;
+  }
+}
+* { box-sizing: border-box; margin: 0; }
+body {
+  min-height: 100vh; display: grid; place-items: center; padding: 24px; overflow: hidden;
+  background: var(--surface); color: var(--on-surface); font-family: "Google Sans", Roboto, "IBM Plex Sans", system-ui, sans-serif;
+}
+body::before, body::after { content: ""; position: fixed; z-index: -1; background: var(--shape); }
+body::before { width: 46vmax; height: 46vmax; border-radius: 50%; top: -22vmax; right: -14vmax; }
+body::after { width: 34vmax; height: 34vmax; border-radius: 9vmax; bottom: -18vmax; left: -10vmax; transform: rotate(24deg); }
+main {
+  width: 100%; max-width: 440px; padding: 40px 32px 32px; border-radius: 28px; background: var(--container); text-align: center;
+  animation: enter .5s cubic-bezier(.05, .7, .1, 1) both;
+}
+.badge {
+  width: 96px; height: 96px; margin: 0 auto 24px; display: grid; place-items: center; border-radius: 32px;
+  background: var(--primary-container); color: var(--on-primary-container);
+}
+.badge path { stroke-dasharray: 30; animation: draw .45s .3s cubic-bezier(.2, 0, 0, 1) both; }
+h1 { font-size: 28px; line-height: 36px; font-weight: 500; margin-bottom: 8px; }
+p { font-size: 16px; line-height: 24px; color: var(--on-variant); }
+.name { margin-top: 28px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--primary); }
+@keyframes enter { from { opacity: 0; transform: translateY(24px) scale(.97); } }
+@keyframes draw { from { stroke-dashoffset: 30; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+</head>
+<body>
+<main>
+<div class="badge"><svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
+ stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path id="mark" d="M5 12.5l4.6 4.6L19.2 7.4"/></svg></div>
+<h1 id="title">@title@</h1>
+<p id="text">@text@</p>
+<div class="name">@name@</div>
+</main>
+<script>
+if (new URLSearchParams(location.search).has("error")) {
+  document.title = document.getElementById("title").textContent = "@failed@";
+  document.getElementById("text").textContent = "@retry@";
+  document.getElementById("mark").setAttribute("d", "M6.5 6.5l11 11M17.5 6.5l-11 11");
+}
+history.replaceState(null, "", "/");
+</script>
+</body>
+</html>
+)HTML");
+    // The code in the address isn't needed anymore, hence the script
+    page.replace("@title@", MSAStep::tr("You're signed in").toHtmlEscaped());
+    page.replace("@text@", MSAStep::tr("You can close this tab and go back to %1.").arg(BuildConfig.LAUNCHER_DISPLAYNAME).toHtmlEscaped());
+    page.replace("@failed@", "Sign-in didn't work");
+    page.replace("@retry@", QString("Go back to %1 to try again.").arg(BuildConfig.LAUNCHER_DISPLAYNAME));
+    page.replace("@name@", BuildConfig.LAUNCHER_DISPLAYNAME.toHtmlEscaped());
+    return page;
+}
+}  // namespace
+
 MSAStep::MSAStep(AccountData* data, bool silent) : AuthStep(data), m_silent(silent)
 {
     m_clientId = APPLICATION->getMSAClientID();
-    if (QCoreApplication::applicationFilePath().startsWith("/tmp/.mount_") || APPLICATION->isPortable() || !isSchemeHandlerRegistered())
-
-    {
+    // Microsoft only redirects to addresses registered for the client ID, which doesn't include the scheme of every fork
+    if (!BuildConfig.MSA_CUSTOM_SCHEME || QCoreApplication::applicationFilePath().startsWith("/tmp/.mount_") ||
+        APPLICATION->isPortable() || !isSchemeHandlerRegistered()) {
         auto replyHandler = new LoggingOAuthHttpServerReplyHandler(this);
-        replyHandler->setCallbackText(QString(R"XXX(
-    <noscript>
-      <meta http-equiv="Refresh" content="0; URL=%1" />
-    </noscript>
-    Login Successful, redirecting...
-    <script>
-      window.location.replace("%1");
-    </script>
-    )XXX")
-                                          .arg(BuildConfig.LOGIN_CALLBACK_URL));
+        replyHandler->setCallbackText(successPage());
         m_oauth2.setReplyHandler(replyHandler);
     } else {
         m_oauth2.setReplyHandler(new CustomOAuthOobReplyHandler(this));
@@ -167,7 +234,8 @@ MSAStep::MSAStep(AccountData* data, bool silent) : AuthStep(data), m_silent(sile
     connect(&m_oauth2, &QOAuth2AuthorizationCodeFlow::error, this,
             [this](const QString& error, const QString& errorDescription, const QUrl& uri) {
                 qWarning() << "Failed to login because" << error << errorDescription;
-                emit finished(AccountTaskState::STATE_FAILED_HARD, errorDescription);
+                emit finished(AccountTaskState::STATE_FAILED_HARD,
+                              !errorDescription.isEmpty() ? errorDescription : tr("Microsoft user authentication failed."));
             });
 
     connect(&m_oauth2, &QOAuth2AuthorizationCodeFlow::extraTokensChanged, this,

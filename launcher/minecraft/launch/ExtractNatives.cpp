@@ -69,6 +69,15 @@ void ExtractNatives::executeTask()
         return;
     }
 
+    auto& shared = instance->sharedNatives();
+    shared.users++;
+    m_usesFiles = true;
+    if (shared.ready) {
+        // Another copy of the game has loaded them already
+        emitSucceeded();
+        return;
+    }
+
     auto outputPath = instance->getNativePath();
     FS::ensureFolderPathExists(outputPath);
     auto javaVersion = instance->getJavaVersion();
@@ -81,12 +90,22 @@ void ExtractNatives::executeTask()
             return;
         }
     }
+    shared.ready = true;
     emitSucceeded();
 }
 
 void ExtractNatives::finalize()
 {
     auto instance = m_parent->instance();
+    auto& shared = instance->sharedNatives();
+    if (m_usesFiles) {
+        m_usesFiles = false;
+        shared.users--;
+    }
+    if (shared.users > 0) {
+        return;
+    }
+    shared.ready = false;
     QString target_dir = FS::PathCombine(instance->instanceRoot(), "natives/");
     QDir dir(target_dir);
     dir.removeRecursively();

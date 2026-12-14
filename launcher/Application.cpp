@@ -43,6 +43,7 @@
 #include "Application.h"
 #include "BuildConfig.h"
 
+#include "Commandline.h"
 #include "DataMigrationTask.h"
 #include "Json.h"
 #include "java/JavaInstallList.h"
@@ -74,7 +75,6 @@
 #include "ui/setupwizard/LoginWizardPage.h"
 #include "ui/setupwizard/PasteWizardPage.h"
 #include "ui/setupwizard/SetupWizard.h"
-#include "ui/setupwizard/ThemeWizardPage.h"
 
 #include "ui/dialogs/CustomMessageBox.h"
 
@@ -89,6 +89,7 @@
 #include <memory>
 #include <mutex>
 
+#include <QPointer>
 #include <QAccessible>
 #include <QCommandLineParser>
 #include <QDebug>
@@ -584,9 +585,12 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
     }
 
     {
-        auto migrated = handleDataMigration(
-            dataPath, FS::PathCombine(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation), "../../PolyMC"), "PolyMC",
-            "polymc.cfg");
+        auto migrated = importPrismData(dataPath);
+        if (!migrated) {
+            migrated = handleDataMigration(
+                dataPath, FS::PathCombine(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation), "../../PolyMC"), "PolyMC",
+                "polymc.cfg");
+        }
         if (!migrated) {
             handleDataMigration(dataPath,
                                 FS::PathCombine(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation), "../../multimc"),
@@ -641,13 +645,16 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 
     // Initialize application settings
     {
-        // Provide a fallback for migration from PolyMC
-        m_settings.reset(new INISettingsObject({ BuildConfig.LAUNCHER_CONFIGFILE, "polymc.cfg", "multimc.cfg" }, this));
+        // Provide a fallback for migration from other launchers
+        m_settings.reset(new INISettingsObject({ BuildConfig.LAUNCHER_CONFIGFILE, "prismlauncher.cfg", "polymc.cfg", "multimc.cfg" }, this));
 
         // Theming
-        m_settings->registerSetting("IconTheme", QString());
+        m_settings->registerSetting("ColorMode", QString());
+        m_settings->registerSetting("AccentGem", QString("sapphire"));
+        m_settings->registerSetting("BackdropLines", true);
+        // Only read once, to find out whether light or dark mode has been used so far
         m_settings->registerSetting("ApplicationTheme", QString());
-        m_settings->registerSetting("BackgroundCat", QString("kitteh"));
+        m_settings->registerSetting("BackgroundCat", QString("wag"));
 
         // Remembered state
         m_settings->registerSetting("LastUsedGroupForNewInstance", QString());
@@ -692,6 +699,9 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 
         // Folders
         m_settings->registerSetting("InstanceDir", "instances");
+        if (!m_importedInstanceDir.isEmpty()) {
+            m_settings->set("InstanceDir", m_importedInstanceDir);
+        }
         m_settings->registerSetting("AdditionalInstanceDirs", "[]");
         m_settings->registerSetting("LastUsedInstDirForNewInstance", "");
         m_settings->registerSetting({ "CentralModsDir", "ModsDir" }, "mods");
@@ -814,6 +824,15 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_settings->registerSetting("CatFit", "fit");
 
         m_settings->registerSetting("StatusBarVisible", true);
+
+        m_settings->registerSetting("LaunchPanelVisible", true);
+        m_settings->registerSetting("LaunchPanelSide", "bottom");
+        m_settings->registerSetting("InstancePanelSide", "right");
+        m_settings->registerSetting("PlaytimeSide", "right");
+        m_settings->registerSetting("PlayerSide", "right");
+        m_settings->registerSetting("PlayerScale", 100);
+        m_settings->registerSetting("PlayerTurns", true);
+        m_settings->registerSetting("InstanceIconSize", 48);
 
         m_settings->registerSetting("ToolbarsLocked", false);
 
@@ -942,7 +961,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_network.reset(new QNetworkAccessManager());
         QString proxyTypeStr = settings()->get("ProxyType").toString();
         QString addr = settings()->get("ProxyAddr").toString();
-        int port = settings()->get("ProxyPort").value<qint16>();
+        int port = settings()->get("ProxyPort").toInt();
         QString user = settings()->get("ProxyUser").toString();
         QString pass = settings()->get("ProxyPass").toString();
         updateProxySettings(proxyTypeStr, addr, port, user, pass);
@@ -962,6 +981,10 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 
     // Themes
     m_themeManager = std::make_unique<ThemeManager>();
+    if (m_settings->get("ColorMode").toString().isEmpty()) {
+        const QString previous = m_settings->get("ApplicationTheme").toString();
+        m_settings->set("ColorMode", previous.endsWith("dark") ? "dark" : previous == "graphite-light" || previous == "bright" ? "light" : "system");
+    }
 
 #ifdef Q_OS_MACOS
     // for macOS: getting directory settings will generate URL security-scoped bookmarks if needed and not present
@@ -1037,6 +1060,11 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_metacache->addBase("java", QDir("cache/java").absolutePath());
         m_metacache->addBase("feed", QDir("cache/feed").absolutePath());
         m_metacache->Load();
+        // Icons, descriptions, and downloads that have been unpacked since
+        QTimer::singleShot(std::chrono::seconds(15), m_metacache.get(), [this] {
+            constexpr qint64 maximumSize = 64LL * 1024 * 1024;
+            m_metacache->prune(QDir("cache").absolutePath(), maximumSize);
+        });
         qInfo() << "<> Cache initialized.";
     }
 
@@ -1257,35 +1285,9 @@ bool Application::createSetupWizard()
                    !settings()->get("AutomaticJavaSwitch").toBool() && !settings()->get("UserAskedAboutAutomaticJavaDownload").toBool();
     bool languageRequired = settings()->get("Language").toString().isEmpty();
     bool pasteInterventionRequired = settings()->get("PastebinURL") != "";
-    bool validWidgets = m_themeManager->isValidApplicationTheme(settings()->get("ApplicationTheme").toString());
-    bool validIcons = m_themeManager->isValidIconTheme(settings()->get("IconTheme").toString());
     bool login = !m_accounts->anyAccountIsValid() && (capabilities().testAnyFlags(Application::SupportsMSA));
-    bool themeInterventionRequired = !validWidgets || !validIcons;
-    bool wizardRequired = javaRequired || languageRequired || pasteInterventionRequired || themeInterventionRequired || askjava || login;
+    bool wizardRequired = javaRequired || languageRequired || pasteInterventionRequired || askjava || login;
     if (wizardRequired) {
-        const bool darkMode = QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
-        // set default theme after going into theme wizard
-        if (!validIcons) {
-            QString defaultIconTheme;
-            if (QApplication::style()->name() == "breeze") {
-                defaultIconTheme = darkMode ? "breeze_dark" : "breeze_light";
-            } else {
-                defaultIconTheme = darkMode ? "flat_white" : "flat";
-            }
-
-            settings()->set("IconTheme", defaultIconTheme);
-        }
-        if (!validWidgets) {
-#if defined(Q_OS_LINUX)
-            const QString style = "system";
-#else
-            const QString style = darkMode ? QStringLiteral("dark") : QStringLiteral("bright");
-
-#endif
-
-            settings()->set("ApplicationTheme", style);
-        }
-
         m_themeManager->applyCurrentlySelectedTheme(true);
 
         SetupWizard setupWizard;
@@ -1301,10 +1303,6 @@ bool Application::createSetupWizard()
 
         if (pasteInterventionRequired) {
             setupWizard.addPage(new PasteWizardPage(&setupWizard));
-        }
-
-        if (themeInterventionRequired) {
-            setupWizard.addPage(new ThemeWizardPage(&setupWizard));
         }
 
         if (login) {
@@ -1549,8 +1547,17 @@ bool Application::openJsonEditor(const QString& filename)
     if (m_settings->get("JsonEditor").toString().isEmpty()) {
         return DesktopServices::openUrl(QUrl::fromLocalFile(file));
     }
-    // return DesktopServices::openFile(m_settings->get("JsonEditor").toString(), file);
-    return DesktopServices::run(m_settings->get("JsonEditor").toString(), { file });
+    const QString editor = m_settings->get("JsonEditor").toString();
+    if (QFileInfo(editor).isFile()) {
+        return DesktopServices::run(editor, { file });
+    }
+    // Can have arguments, like those from Flatpak
+    QStringList command = Commandline::splitArgs(editor);
+    if (command.isEmpty()) {
+        return false;
+    }
+    const QString program = command.takeFirst();
+    return DesktopServices::run(program, command << file);
 }
 
 bool Application::launch(MinecraftInstance* instance,
@@ -1562,27 +1569,16 @@ bool Application::launch(MinecraftInstance* instance,
     if (m_updateRunning) {
         qDebug() << "Cannot launch instances while an update is running. Please try again when updates are completed.";
     } else if (instance->canLaunch()) {
+        if (!instance->launchControllers().empty()) {
+            // It's still signing in
+            return true;
+        }
         if (instance->window() != nullptr) {
             if (!instance->window()->saveAll()) {
                 return false;
             }
         }
-        instance->setLaunchController(std::make_unique<LaunchController>());
-        auto* controller = instance->launchController();
-        controller->setInstance(instance);
-        controller->setLaunchMode(mode);
-        controller->setProfiler(profilers().value(instance->settings()->get("Profiler").toString(), nullptr).get());
-        controller->setTargetToJoin(std::move(targetToJoin));
-        controller->setAccountToUse(std::move(accountToUse));
-        controller->setOfflineName(offlineName);
-        if (instance->window() != nullptr) {
-            controller->setParentWidget(instance->window());
-        } else if (m_mainWindow != nullptr) {
-            controller->setParentWidget(m_mainWindow);
-        }
-        connect(controller, &LaunchController::finished, this, &Application::controllerFinished);
-        addRunningInstance();
-        QMetaObject::invokeMethod(controller, &Task::start, Qt::QueuedConnection);
+        startLaunch(instance, mode, std::move(targetToJoin), std::move(accountToUse), offlineName);
         return true;
     } else if (instance->isRunning()) {
         showInstanceWindow(instance, "console");
@@ -1594,16 +1590,80 @@ bool Application::launch(MinecraftInstance* instance,
     return false;
 }
 
+bool Application::launchAnother(MinecraftInstance* instance, MinecraftTarget::Ptr targetToJoin, MinecraftAccountPtr accountToUse)
+{
+    if (!instance->isRunning()) {
+        return launch(instance, LaunchMode::Normal, std::move(targetToJoin), std::move(accountToUse));
+    }
+    if (m_updateRunning || instance->hasVersionBroken()) {
+        return false;
+    }
+    startLaunch(instance, LaunchMode::Normal, std::move(targetToJoin), std::move(accountToUse), {});
+    return true;
+}
+
+void Application::startLaunch(MinecraftInstance* instance,
+                              LaunchMode mode,
+                              MinecraftTarget::Ptr targetToJoin,
+                              MinecraftAccountPtr accountToUse,
+                              const QString& offlineName)
+{
+    auto newController = std::make_unique<LaunchController>();
+    auto* controller = newController.get();
+    instance->addLaunchController(std::move(newController));
+    controller->setInstance(instance);
+    controller->setLaunchMode(mode);
+    controller->setProfiler(profilers().value(instance->settings()->get("Profiler").toString(), nullptr).get());
+    controller->setTargetToJoin(std::move(targetToJoin));
+    controller->setAccountToUse(std::move(accountToUse));
+    controller->setOfflineName(offlineName);
+    if (instance->window() != nullptr) {
+        controller->setParentWidget(instance->window());
+    } else if (m_mainWindow != nullptr) {
+        controller->setParentWidget(m_mainWindow);
+    }
+    connect(controller, &LaunchController::finished, this, &Application::controllerFinished);
+    addRunningInstance();
+    QMetaObject::invokeMethod(controller, &Task::start, Qt::QueuedConnection);
+}
+
 bool Application::kill(BaseInstance* instance)
 {
     if (!instance->isRunning()) {
         qWarning() << "Attempted to kill instance" << instance->id() << ", which isn't running.";
         return false;
     }
-    if (instance->launchController() != nullptr) {
-        return instance->launchController()->abort();
+    const auto& controllers = instance->launchControllers();
+    if (controllers.empty()) {
+        return true;
     }
-    return true;
+    if (controllers.size() == 1) {
+        return controllers.front()->abort();
+    }
+
+    QWidget* parent = instance->window();
+    const auto response =
+        CustomMessageBox::selectable(parent != nullptr ? parent : m_mainWindow, tr("Kill Minecraft?"),
+                                     tr("%n copies of this instance are running. Do you want to kill all of them?\n"
+                                        "This can cause the instance to get corrupted. To end a single one, close its window.",
+                                        "", instance->runningCount()),
+                                     QMessageBox::Question, QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
+            ->exec();
+    if (response != QMessageBox::Yes) {
+        return false;
+    }
+    // Some may have ended while the question was open, and more do while going through them
+    QList<QPointer<LaunchController>> running;
+    for (const auto& controller : instance->launchControllers()) {
+        running.append(controller.get());
+    }
+    bool killed = true;
+    for (const auto& controller : running) {
+        if (controller != nullptr) {
+            killed &= controller->kill();
+        }
+    }
+    return killed;
 }
 
 void Application::closeCurrentWindow()
@@ -1659,12 +1719,12 @@ void Application::controllerFinished()
 
     const bool wasSuccessful = controller->wasSuccessful();
     // on success, do...
-    if (wasSuccessful && instance->settings()->get("AutoCloseConsole").toBool()) {
+    if (wasSuccessful && !instance->isRunning() && instance->settings()->get("AutoCloseConsole").toBool()) {
         if (instance->window() != nullptr) {
             QMetaObject::invokeMethod(instance->window(), &QWidget::close, Qt::QueuedConnection);
         }
     }
-    instance->setLaunchController(nullptr);
+    instance->removeLaunchController(controller);
     subRunningInstance();
 
     // quit when there are no more windows.
@@ -1709,6 +1769,8 @@ MainWindow* Application::showMainWindow(bool minimized)
         m_mainWindow->checkInstancePathForProblems();
         connect(this, &Application::updateAllowedChanged, m_mainWindow, &MainWindow::updatesAllowedChanged);
         connect(m_mainWindow, &MainWindow::isClosing, this, [this] {
+            // A new one is created when it is needed again
+            m_mainWindow->deleteLater();
             m_mainWindow = nullptr;
             on_windowClose();
         });
@@ -1761,8 +1823,8 @@ InstanceWindow* Application::showInstanceWindow(MinecraftInstance* instance, con
         m_openWindows++;
         connect(window, &InstanceWindow::isClosing, this, [this, instance] {
             instance->setWindow(nullptr);
-            if (instance->launchController() != nullptr) {
-                instance->launchController()->setParentWidget(m_mainWindow);
+            for (const auto& controller : instance->launchControllers()) {
+                controller->setParentWidget(m_mainWindow);
             }
             on_windowClose();
         });
@@ -1772,8 +1834,8 @@ InstanceWindow* Application::showInstanceWindow(MinecraftInstance* instance, con
     if (!page.isEmpty()) {
         window->selectPage(page);
     }
-    if (instance->launchController() != nullptr) {
-        instance->launchController()->setParentWidget(window);
+    for (const auto& controller : instance->launchControllers()) {
+        controller->setParentWidget(window);
     }
     return window;
 }
@@ -1952,6 +2014,92 @@ QString Application::getUserAgent()
     return BuildConfig.USER_AGENT;
 }
 
+bool Application::importPrismData(const QString& currentData)
+{
+    const QString name = QStringLiteral("PrismLauncher");
+    const QString configFile = QStringLiteral("prismlauncher.cfg");
+    const QString declinedMarker = FS::PathCombine(currentData, name + "_nomigrate.txt");
+    if (QFileInfo::exists(FS::PathCombine(currentData, BuildConfig.LAUNCHER_CONFIGFILE)) || QFileInfo::exists(declinedMarker)) {
+        return false;
+    }
+
+    const QStringList candidates = {
+        FS::PathCombine(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation), "../../" + name),
+#ifdef Q_OS_LINUX
+        FS::PathCombine(QDir::homePath(), ".var/app/org.prismlauncher.PrismLauncher/data/" + name),
+#endif
+    };
+    QString source;
+    for (const auto& candidate : candidates) {
+        const QString path = QDir(candidate).canonicalPath();
+        if (!path.isEmpty() && path != QDir(currentData).canonicalPath() && QFileInfo::exists(FS::PathCombine(path, configFile))) {
+            source = path;
+            break;
+        }
+    }
+    if (source.isEmpty()) {
+        return false;
+    }
+
+    // The instances may have been moved somewhere else
+    INIFile config;
+    config.loadFile(FS::PathCombine(source, configFile));
+    const QString instances = QDir::cleanPath(QDir(source).absoluteFilePath(config.get("InstanceDir", "instances").toString()));
+    const bool instancesInside = instances == FS::PathCombine(source, "instances");
+
+    QMessageBox question(QMessageBox::Question, BuildConfig.LAUNCHER_DISPLAYNAME, tr("Bring your Prism Launcher setup along?"));
+    question.setInformativeText(
+        tr("Your accounts, settings and Java versions can be copied from:\n%1\n\n"
+           "Instances can stay where they are and be used by both launchers, just not at the same time. "
+           "Copying them instead may take a while and needs as much space as they do now.")
+            .arg(QDir::toNativeSeparators(source)));
+    auto* shareButton = question.addButton(tr("Use Existing Instances"), QMessageBox::AcceptRole);
+    auto* copyButton = instancesInside ? question.addButton(tr("Copy Everything"), QMessageBox::ActionRole) : nullptr;
+    question.addButton(tr("Start Fresh"), QMessageBox::RejectRole);
+    question.setDefaultButton(shareButton);
+    question.exec();
+
+    const auto writeMarker = [&declinedMarker] {
+        if (auto result = FS::write(declinedMarker, {}); !result) {
+            qWarning() << "Failed to remember the decision about Prism Launcher data:" << result.error();
+        }
+    };
+
+    const bool share = question.clickedButton() == shareButton;
+    const bool copyAll = copyButton != nullptr && question.clickedButton() == copyButton;
+    if (!share && !copyAll) {
+        qInfo() << "Not importing data from" << source;
+        writeMarker();
+        return true;
+    }
+
+    using namespace Filters;
+    QList<Filter> filters{ equals(configFile), equals("accounts.json"), equals("instgroups.json"), equals("metacache") };
+    for (const auto* folder : { "accounts/", "assets/", "catpacks/", "icons/", "iconthemes/", "java/", "libraries/", "meta/", "mods/",
+                                "skins/", "themes/", "translations/", "instance-template/" }) {
+        filters.append(startsWith(folder));
+    }
+    if (copyAll) {
+        filters.append(startsWith("instances/"));
+    }
+
+    ProgressDialog dialog;
+    DataMigrationTask task(source, currentData, any(std::move(filters)));
+    dialog.execWithTask(&task);
+    if (!task.wasSuccessful()) {
+        // Without a config the next start counts as the first one again, and offers to retry
+        QFile::remove(FS::PathCombine(currentData, configFile));
+        QMessageBox::critical(nullptr, BuildConfig.LAUNCHER_DISPLAYNAME, tr("Migration failed! Reason: %1").arg(task.failReason()));
+        return true;
+    }
+    qInfo() << "Imported data from" << source << (copyAll ? "including" : "without") << "instances";
+    writeMarker();
+    if (share) {
+        m_importedInstanceDir = instances;
+    }
+    return true;
+}
+
 bool Application::handleDataMigration(const QString& currentData, const QString& oldData, const QString& name, const QString& configFile)
 {
     QString nomigratePath = FS::PathCombine(currentData, name + "_nomigrate.txt");
@@ -2019,6 +2167,7 @@ bool Application::handleDataMigration(const QString& currentData, const QString&
         filters.append(startsWith("assets/"));
         filters.append(startsWith("icons/"));
         filters.append(startsWith("instances/"));
+        filters.append(equals("instgroups.json"));
         filters.append(startsWith("libraries/"));
         filters.append(startsWith("mods/"));
         filters.append(startsWith("themes/"));

@@ -34,6 +34,7 @@
  */
 
 #include "InstanceDelegate.h"
+#include <QAbstractTextDocumentLayout>
 #include <QApplication>
 #include <QDebug>
 #include <QPainter>
@@ -43,8 +44,21 @@
 
 #include <QIcon>
 #include <QTextEdit>
+#include <algorithm>
+#include <utility>
 #include "BaseInstance.h"
 #include "InstanceList.h"
+#include "ui/themes/Graphite.h"
+
+namespace {
+int s_iconSize = 48;
+
+/// Space between the edge of an item and its contents
+int itemPadding()
+{
+    return Graphite::active() != nullptr ? 10 : 0;
+}
+}  // namespace
 
 // Origin: Qt
 static void viewItemTextLayout(QTextLayout& textLayout, int lineWidth, qreal& height, qreal& widthUsed)
@@ -68,6 +82,41 @@ static void viewItemTextLayout(QTextLayout& textLayout, int lineWidth, qreal& he
 }
 
 ListViewDelegate::ListViewDelegate(QObject* parent) : QStyledItemDelegate(parent) {}
+
+int ListViewDelegate::itemWidth()
+{
+    return std::max(100, s_iconSize + 40) + itemPadding() * 2;
+}
+
+bool ListViewDelegate::setIconSize(int size)
+{
+    size = std::clamp(size, 32, 96);
+    return std::exchange(s_iconSize, size) != size;
+}
+
+static void drawGraphiteTile(QPainter* painter, const QStyleOptionViewItem& option, const Graphite::Tokens& tokens)
+{
+    constexpr qreal radius = 16;
+    const QRectF rect = QRectF(option.rect).adjusted(1, 1, -1, -1);
+    const bool selected = option.state & QStyle::State_Selected;
+
+    if (selected && option.widget != nullptr) {
+        // Let the glass be lit from below by the accent color. While dragging there is no window to look through.
+        Graphite::paintGlass(*painter, option.widget, rect, radius, false);
+    }
+    if (selected || (option.state & QStyle::State_MouseOver)) {
+        QColor fill = tokens.accent;
+        fill.setAlpha(selected ? (tokens.dark ? 46 : 26) : (tokens.dark ? 22 : 12));
+        QColor line = tokens.accent;
+        line.setAlpha(selected ? 210 : 0);
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        painter->setBrush(fill);
+        painter->setPen(QPen(line, option.state & QStyle::State_HasFocus ? 2 : 1));
+        painter->drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
+        painter->restore();
+    }
+}
 
 void drawSelectionRect(QPainter* painter, const QStyleOptionViewItem& option, const QRect& rect)
 {
@@ -103,7 +152,6 @@ void drawBadges(QPainter* painter, const QStyleOptionViewItem& option, BaseInsta
             // FIXME: inject this.
             auto icon = QIcon::fromTheme(it.next());
             // opt.icon.paint(painter, iconbox, Qt::AlignCenter, mode, state);
-            const QPixmap pixmap;
             // itemSide
             QRect badgeRect(option.rect.width() - x * itemSide + qMax(x - 1, 0) * spacing - itemSide,
                             y * itemSide + qMax(y - 1, 0) * spacing, itemSide, itemSide);
@@ -144,7 +192,13 @@ void ListViewDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opti
 
     QStyle* style = opt.widget ? opt.widget->style() : QApplication::style();
 
-    const int iconSize = 48;
+    const auto* tokens = Graphite::active();
+    if (tokens != nullptr) {
+        drawGraphiteTile(painter, opt, *tokens);
+        opt.rect.adjust(itemPadding(), itemPadding(), -itemPadding(), -itemPadding());
+    }
+
+    const int iconSize = s_iconSize;
     QRect iconbox = opt.rect;
     const int textMargin = style->pixelMetric(QStyle::PM_FocusFrameHMargin, 0, opt.widget) + 1;
     QRect textRect = opt.rect;
@@ -155,13 +209,15 @@ void ListViewDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opti
     textHighlightRect.adjust(0, iconSize + 5, 0, 0);
 
     // draw background
-    drawSelectionRect(painter, opt, textHighlightRect);
+    if (tokens == nullptr) {
+        drawSelectionRect(painter, opt, textHighlightRect);
+    }
 
     // icon mode and state, also used for badges
     QIcon::Mode mode = QIcon::Normal;
     if (!(opt.state & QStyle::State_Enabled))
         mode = QIcon::Disabled;
-    else if (opt.state & QStyle::State_Selected)
+    else if ((opt.state & QStyle::State_Selected) && tokens == nullptr)
         mode = QIcon::Selected;
     QIcon::State state = opt.state & QStyle::State_Open ? QIcon::On : QIcon::Off;
 
@@ -174,7 +230,7 @@ void ListViewDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opti
     QPalette::ColorGroup cg = opt.state & QStyle::State_Enabled ? QPalette::Normal : QPalette::Disabled;
     if (cg == QPalette::Normal && !(opt.state & QStyle::State_Active))
         cg = QPalette::Inactive;
-    if (opt.state & QStyle::State_Selected) {
+    if ((opt.state & QStyle::State_Selected) && tokens == nullptr) {
         painter->setPen(opt.palette.color(cg, QPalette::HighlightedText));
     } else {
         painter->setPen(opt.palette.color(cg, QPalette::Text));
@@ -197,7 +253,9 @@ void ListViewDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opti
 
     const QRect layoutRect = QStyle::alignedRect(opt.direction, opt.displayAlignment, QSize(textRect.width(), int(height)), textRect);
     const QPointF position = layoutRect.topLeft();
-    for (int i = 0; i < lineCount; ++i) {
+    // While renaming, the editor is in the place of the text
+    const bool editing = m_editedIndex.isValid() && m_editedIndex == index;
+    for (int i = 0; i < lineCount && !editing; ++i) {
         const QTextLine line = textLayout.lineAt(i);
         line.draw(painter, position);
     }
@@ -222,12 +280,11 @@ QSize ListViewDelegate::sizeHint(const QStyleOptionViewItem& option, const QMode
 
     QStyle* style = opt.widget ? opt.widget->style() : QApplication::style();
     const int textMargin = style->pixelMetric(QStyle::PM_FocusFrameHMargin, &option, opt.widget) + 1;
-    int height = 48 + textMargin * 2 + 5;  // TODO: turn constants into variables
+    int height = s_iconSize + textMargin * 2 + 5;  // TODO: turn constants into variables
     QSize szz = viewItemTextSize(&opt);
     height += szz.height();
     // FIXME: maybe the icon items could scale and keep proportions?
-    QSize sz(100, height);
-    return sz;
+    return QSize(itemWidth(), height + itemPadding() * 2);
 }
 
 class NoReturnTextEdit : public QTextEdit {
@@ -238,7 +295,17 @@ class NoReturnTextEdit : public QTextEdit {
         setTextInteractionFlags(Qt::TextEditorInteraction);
         setHorizontalScrollBarPolicy(Qt::ScrollBarPolicy::ScrollBarAlwaysOff);
         setVerticalScrollBarPolicy(Qt::ScrollBarPolicy::ScrollBarAlwaysOff);
+        connect(document()->documentLayout(), &QAbstractTextDocumentLayout::documentSizeChanged, this, &NoReturnTextEdit::fitToText);
     }
+
+    /// Place the editor, it gets taller than that when the text needs more space
+    void setBaseGeometry(const QRect& rect)
+    {
+        m_baseHeight = rect.height();
+        setGeometry(rect);
+        fitToText();
+    }
+
     bool event(QEvent* event) override
     {
         auto eventType = event->type();
@@ -257,26 +324,42 @@ class NoReturnTextEdit : public QTextEdit {
     }
    signals:
     void editingDone();
+
+   private:
+    void fitToText()
+    {
+        const int frame = height() - viewport()->height();
+        const int wanted = std::max(m_baseHeight, qCeil(document()->size().height()) + frame);
+        if (m_baseHeight > 0 && wanted != height()) {
+            resize(width(), wanted);
+        }
+    }
+
+    int m_baseHeight = 0;
 };
 
 void ListViewDelegate::updateEditorGeometry(QWidget* editor,
                                             const QStyleOptionViewItem& option,
                                             [[maybe_unused]] const QModelIndex& index) const
 {
-    const int iconSize = 48;
     QRect textRect = option.rect;
-    textRect.adjust(0, iconSize + 5, 0, 0);
-    editor->setGeometry(textRect);
+    textRect.adjust(itemPadding() / 2, s_iconSize + 5 + itemPadding(), -itemPadding() / 2, 0);
+    static_cast<NoReturnTextEdit*>(editor)->setBaseGeometry(textRect);
 }
 
 void ListViewDelegate::setEditorData(QWidget* editor, const QModelIndex& index) const
 {
     auto text = index.data(Qt::EditRole).toString();
     QTextEdit* realEditor = qobject_cast<NoReturnTextEdit*>(editor);
-    realEditor->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
-    realEditor->append(text);
+    // This is also called when anything about the instance changes, keep what has been typed so far
+    if (realEditor->document()->isModified() || realEditor->toPlainText() == text) {
+        return;
+    }
+    realEditor->setPlainText(text);
     realEditor->selectAll();
+    realEditor->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
     realEditor->document()->clearUndoRedoStacks();
+    realEditor->document()->setModified(false);
 }
 
 void ListViewDelegate::setModelData(QWidget* editor, QAbstractItemModel* model, const QModelIndex& index) const
@@ -284,18 +367,30 @@ void ListViewDelegate::setModelData(QWidget* editor, QAbstractItemModel* model, 
     QTextEdit* realEditor = qobject_cast<NoReturnTextEdit*>(editor);
     QString text = realEditor->toPlainText();
     const auto before = model->data(index).toString();
+    // The instances are sorted by name, so the row can move when the name changes
+    const QPersistentModelIndex renamed = index;
     if (model->setData(index, text)) {
-        emit textChanged(before, model->data(index).toString());
+        emit textChanged(model->data(renamed, InstanceList::InstanceIDRole).toString(), before, model->data(renamed).toString());
     }
 }
 
 QWidget* ListViewDelegate::createEditor(QWidget* parent,
                                         [[maybe_unused]] const QStyleOptionViewItem& option,
-                                        [[maybe_unused]] const QModelIndex& index) const
+                                        const QModelIndex& index) const
 {
+    m_editedIndex = index;
     auto editor = new NoReturnTextEdit(parent);
+    editor->setObjectName("instanceNameEditor");
+    parent->update();
     connect(editor, &NoReturnTextEdit::editingDone, this, &ListViewDelegate::editingDone);
     return editor;
+}
+
+void ListViewDelegate::destroyEditor(QWidget* editor, const QModelIndex& index) const
+{
+    m_editedIndex = QPersistentModelIndex();
+    editor->parentWidget()->update();
+    QStyledItemDelegate::destroyEditor(editor, index);
 }
 
 void ListViewDelegate::editingDone()

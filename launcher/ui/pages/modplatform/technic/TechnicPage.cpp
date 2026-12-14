@@ -215,11 +215,7 @@ void TechnicPage::metadataLoaded()
     QString text = "";
     QString name = current.name;
 
-    if (current.websiteUrl.isEmpty()) {
-        text = name.toHtmlEscaped();
-    } else {
-        text = "<a href=\"" + current.websiteUrl.toHtmlEscaped() + "\">" + name.toHtmlEscaped() + "</a>";
-    }
+    text = "<b>" + name.toHtmlEscaped() + "</b>";
 
     if (!current.author.isEmpty()) {
         text += "<br>" + tr(" by ") + current.author.toHtmlEscaped();
@@ -227,6 +223,7 @@ void TechnicPage::metadataLoaded()
 
     text += "<br><br>";
 
+    ui->packDescription->setLinks({ { tr("Website"), current.websiteUrl } });
     ui->packDescription->setHtml(StringUtils::htmlListPatch(text + current.description));
 
     // Strip trailing forward-slashes from Solder URL's

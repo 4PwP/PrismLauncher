@@ -181,6 +181,7 @@ bool LaunchTask::abort()
             return true;
         case LaunchTask::NotStarted: {
             state = LaunchTask::Aborted;
+            setEnded();
             emitAborted();
             return true;
         }
@@ -289,16 +290,24 @@ void LaunchTask::onLogLine(QString line, MessageLevel level)
     getLogModel()->append(level, line);
 }
 
+void LaunchTask::setEnded()
+{
+    if (!m_ended) {
+        m_ended = true;
+        m_instance->setRunning(false);
+    }
+}
+
 void LaunchTask::emitSucceeded()
 {
-    m_instance->setRunning(false);
+    setEnded();
     Task::emitSucceeded();
 }
 
 void LaunchTask::emitFailed(QString reason)
 {
-    m_instance->setRunning(false);
     m_instance->setCrashed(true);
+    setEnded();
     Task::emitFailed(reason);
 }
 

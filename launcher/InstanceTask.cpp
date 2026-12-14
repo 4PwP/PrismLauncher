@@ -157,7 +157,7 @@ void InstanceTask::downloadFiles(MinecraftInstance* inst)
         if (!isRunning()) {
             return;
         }
-        if (!task->wasSuccessful()) {
+        if (!task->wasSuccessful() && task->getState() != State::AbortedByUser) {
             CustomMessageBox::selectable(QApplication::activeWindow(), tr("Error"),
                                          tr("Could not download game files: %1").arg(task->failReason()), QMessageBox::Warning)
                 ->show();

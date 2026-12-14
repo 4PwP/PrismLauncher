@@ -14,7 +14,7 @@
 
 namespace {
 
-ResourceDownload::ResourceDescriptor prepareResourcePackDescriptor()
+ResourceDownload::ResourceDescriptor prepareTexturePackDescriptor()
 {
     return {
         .helpPage = {},
@@ -34,7 +34,7 @@ TexturePackResourcePage::TexturePackResourcePage(ResourceDownloadDialog* dialog,
                                                  ResourceProviderData provider,
                                                  const ResourceAPI* api,
                                                  TexturePackResourceModel* model)
-    : ResourcePage(dialog, instance, prepareResourcePackDescriptor(), std::move(provider))
+    : ResourcePage(dialog, instance, prepareTexturePackDescriptor(), std::move(provider))
 {
     m_model = model;
     if (!m_model) {

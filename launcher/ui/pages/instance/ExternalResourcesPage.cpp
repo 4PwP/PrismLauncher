@@ -58,6 +58,7 @@ ExternalResourcesPage::ExternalResourcesPage(MinecraftInstance* instance, Resour
     m_ui->setupUi(this);
 
     m_ui->actionsToolbar->insertSpacer(m_ui->actionViewFolder);
+    m_ui->actionsToolbar->insertSeparator(m_ui->actionViewFolder);
 
     m_filterModel->setDynamicSortFilter(true);
     m_filterModel->setFilterCaseSensitivity(Qt::CaseInsensitive);
@@ -130,8 +131,16 @@ ExternalResourcesPage::ExternalResourcesPage(MinecraftInstance* instance, Resour
     resizeEnabledColumn();
 
     m_model->loadColumns(m_ui->treeView);
+    fitColumns();
+    connect(m_model, &ResourceFolderModel::updateFinished, this, &ExternalResourcesPage::fitColumns);
+    connect(m_model, &ResourceFolderModel::parseFinished, this, &ExternalResourcesPage::fitColumns);
     connect(m_ui->filterEdit, &QLineEdit::textChanged, this, &ExternalResourcesPage::filterTextChanged);
     updateActions();
+}
+
+QWidget* ExternalResourcesPage::footer()
+{
+    return m_ui->footer;
 }
 
 ExternalResourcesPage::~ExternalResourcesPage()
@@ -424,6 +433,23 @@ void ExternalResourcesPage::updateCounts()
     }
 }
 
+void ExternalResourcesPage::fitColumns()
+{
+    auto* header = m_ui->treeView->header();
+    for (int i = 0; i < header->count(); ++i) {
+        if (header->sectionResizeMode(i) != QHeaderView::Interactive || header->isSectionHidden(i)) {
+            continue;
+        }
+        // Widths that were chosen by the user stay as they are
+        if (header->sectionSize(i) != header->defaultSectionSize() && header->sectionSize(i) != m_fittedWidths.value(i)) {
+            continue;
+        }
+        const int width = qBound(60, qMax(header->sectionSizeHint(i), m_ui->treeView->sizeHintForIndex(m_filterModel->index(0, i)).width()) + 8, 170);
+        m_fittedWidths[i] = width;
+        header->resizeSection(i, width);
+    }
+}
+
 void ExternalResourcesPage::resizeEnabledColumn()
 {
     auto* style = m_ui->treeView->style() != nullptr ? m_ui->treeView->style() : QApplication::style();
@@ -436,5 +462,5 @@ void ExternalResourcesPage::resizeEnabledColumn()
     styleOpt.features |= QStyleOptionViewItem::HasCheckIndicator;
     QRect checkBoxRect = style->subElementRect(QStyle::SE_ItemViewItemCheckIndicator, &styleOpt, m_ui->treeView);
 
-    m_ui->treeView->header()->resizeSection(0, checkBoxRect.x() + checkBoxRect.width() + margin);
+    m_ui->treeView->header()->resizeSection(0, checkBoxRect.x() + checkBoxRect.width() + margin + 8);
 }

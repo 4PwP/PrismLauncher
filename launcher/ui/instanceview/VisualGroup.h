@@ -66,8 +66,8 @@ struct VisualGroup {
     int m_verticalPosition = 0;
 
     /* logic */
-    /// update the internal list of items and flow them into the rows.
-    void update();
+    /// flow the given items, which are all of those in this group, into the rows.
+    void update(const QList<QModelIndex>& items);
 
     /// draw the header at y-position.
     void drawHeader(QPainter* painter, const QStyleOptionViewItem& option) const;
@@ -105,7 +105,9 @@ struct VisualGroup {
     /// shoot! BANG! what did we hit?
     HitResults hitScan(const QPoint& pos) const;
 
-    QList<QModelIndex> items() const;
+   private:
+    /// column and row of every item, by its row in the model
+    QHash<int, QPair<int, int>> m_positions;
 };
 
 Q_DECLARE_OPERATORS_FOR_FLAGS(VisualGroup::HitResults)

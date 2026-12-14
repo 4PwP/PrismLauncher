@@ -38,6 +38,13 @@ CatPainter::CatPainter(const QString& path, QObject* parent) : QObject(parent)
     }
 }
 
+void CatPainter::setPaused(bool paused)
+{
+    if (m_movie != nullptr) {
+        m_movie->setPaused(paused);
+    }
+}
+
 void CatPainter::paint(QPainter* painter, const QRect& viewport)
 {
     QPixmap frame = m_image;
@@ -59,9 +66,18 @@ void CatPainter::paint(QPainter* painter, const QRect& viewport)
         if (frame.height() < widHeight)
             widHeight = frame.height();
     }
-    auto pixmap = frame.scaled(widWidth, widHeight, aspectMode, Qt::SmoothTransformation);
-    QRect rectOfPixmap = pixmap.rect();
+    if (frame.isNull()) {
+        painter->setOpacity(1.0);
+        return;
+    }
+    const QSize size = frame.size().scaled(widWidth, widHeight, aspectMode);
+    if (m_scaledFrom != frame.cacheKey() || m_scaled.size() != size) {
+        m_scaled = frame.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        m_scaledFrom = frame.cacheKey();
+    }
+    QRect rectOfPixmap = m_scaled.rect();
     rectOfPixmap.moveBottomRight(viewport.bottomRight());
-    painter->drawPixmap(rectOfPixmap.topLeft(), pixmap);
+    m_area = rectOfPixmap;
+    painter->drawPixmap(rectOfPixmap.topLeft(), m_scaled);
     painter->setOpacity(1.0);
 };

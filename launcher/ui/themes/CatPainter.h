@@ -29,6 +29,9 @@ class CatPainter : public QObject {
     CatPainter(const QString& path, QObject* parent = nullptr);
     virtual ~CatPainter() = default;
     void paint(QPainter*, const QRect&);
+    void setPaused(bool paused);
+    /// Where it was painted the last time
+    QRect area() const { return m_area; }
 
    signals:
     void updateFrame();
@@ -36,4 +39,8 @@ class CatPainter : public QObject {
    private:
     QMovie* m_movie = nullptr;
     QPixmap m_image;
+    QRect m_area;
+    /// The last frame in the size it was painted in, as scaling it smoothly is expensive
+    QPixmap m_scaled;
+    qint64 m_scaledFrom = 0;
 };

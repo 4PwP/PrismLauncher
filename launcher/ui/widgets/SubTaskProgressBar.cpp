@@ -18,39 +18,81 @@
  */
 
 #include "SubTaskProgressBar.h"
-#include "ui_SubTaskProgressBar.h"
 
-unique_qobject_ptr<SubTaskProgressBar> SubTaskProgressBar::create(QWidget* parent)
-{
-    auto progress_bar = new SubTaskProgressBar(parent);
-    return unique_qobject_ptr<SubTaskProgressBar>(progress_bar);
-}
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QPainter>
+#include <QProgressBar>
+#include <QStyle>
+#include <QVBoxLayout>
 
-SubTaskProgressBar::SubTaskProgressBar(QWidget* parent) : QWidget(parent), ui(new Ui::SubTaskProgressBar)
+namespace {
+/// Always a single line, which leaves out the middle if there isn't enough space
+class ShortenedLabel : public QLabel {
+   public:
+    explicit ShortenedLabel(QWidget* parent) : QLabel(parent) { setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed); }
+
+   protected:
+    void paintEvent(QPaintEvent* /*event*/) override
+    {
+        QPainter painter(this);
+        const QRect area = contentsRect();
+        style()->drawItemText(&painter, area, Qt::AlignVCenter | Qt::AlignLeading | Qt::TextSingleLine, palette(), isEnabled(),
+                              fontMetrics().elidedText(text(), Qt::ElideMiddle, area.width()), foregroundRole());
+    }
+};
+}  // namespace
+
+SubTaskProgressBar::SubTaskProgressBar(QWidget* parent)
+    : QWidget(parent), m_status(new ShortenedLabel(this)), m_details(new QLabel(this)), m_bar(new QProgressBar(this))
 {
-    ui->setupUi(this);
-}
-SubTaskProgressBar::~SubTaskProgressBar()
-{
-    delete ui;
+    QFont small = font();
+    small.setPointSizeF(small.pointSizeF() * 0.9);
+    for (auto* label : { m_status, m_details }) {
+        label->setFont(small);
+        label->setTextFormat(Qt::PlainText);
+    }
+    m_details->setObjectName("mutedLabel");
+    m_bar->setObjectName("thinProgressBar");
+    m_bar->setTextVisible(false);
+
+    auto* texts = new QHBoxLayout;
+    texts->setSpacing(16);
+    texts->addWidget(m_status, 1);
+    texts->addWidget(m_details);
+
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(5);
+    layout->addLayout(texts);
+    layout->addWidget(m_bar);
+    setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
 }
 
 void SubTaskProgressBar::setRange(int min, int max)
 {
-    ui->progressBar->setRange(min, max);
+    m_bar->setRange(min, max);
 }
 
 void SubTaskProgressBar::setValue(int value)
 {
-    ui->progressBar->setValue(value);
+    m_bar->setValue(value);
 }
 
-void SubTaskProgressBar::setStatus(QString status)
+void SubTaskProgressBar::setStatus(const QString& status)
 {
-    ui->statusLabel->setText(status);
+    if (m_status->text() != status) {
+        m_status->setText(status);
+        m_status->setToolTip(status);
+    }
 }
 
-void SubTaskProgressBar::setDetails(QString details)
+void SubTaskProgressBar::setDetails(const QString& details)
 {
-    ui->statusDetailsLabel->setText(details);
+    m_details->setText(singleLine(details));
+}
+
+QString SubTaskProgressBar::singleLine(QString text)
+{
+    return text.trimmed().replace('\n', QStringLiteral("  \u00b7  "));
 }

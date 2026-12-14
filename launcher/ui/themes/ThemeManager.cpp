@@ -24,13 +24,11 @@
 #include <QIcon>
 #include <QImageReader>
 #include <QStyle>
-#include <QStyleFactory>
+#include <QStyleHints>
 #include "Result.h"
-#include "ui/themes/BrightTheme.h"
 #include "ui/themes/CatPack.h"
-#include "ui/themes/CustomTheme.h"
-#include "ui/themes/DarkTheme.h"
-#include "ui/themes/SystemTheme.h"
+#include "ui/themes/Graphite.h"
+#include "ui/themes/GraphiteTheme.h"
 
 #include "Application.h"
 #include "settings/SettingsObject.h"
@@ -40,18 +38,20 @@ ThemeManager::ThemeManager()
     QIcon::setFallbackThemeName(QIcon::themeName());
     auto searchPaths = QIcon::themeSearchPaths();
     searchPaths.removeOne(":/icons");
-    searchPaths.prepend(m_iconThemeFolder.path());
     searchPaths.prepend(":/icons");
     QIcon::setThemeSearchPaths(searchPaths);
 
-    themeDebugLog() << "Determining System Widget Theme...";
-    const auto& style = QApplication::style();
-    m_defaultStyle = style->objectName();
-    themeDebugLog() << "System theme seems to be:" << m_defaultStyle;
+    QObject::connect(
+        QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, qApp,
+        [this] {
+            const bool followsSystem = APPLICATION->settings()->get("ColorMode").toString() == "system";
+            const bool systemIsDark = QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
+            if (followsSystem && Graphite::active() != nullptr && systemIsDark != isDark()) {
+                applyCurrentlySelectedTheme();
+            }
+        },
+        Qt::QueuedConnection);
 
-    m_defaultPalette = QApplication::palette();
-
-    initializeThemes();
     initializeCatPacks();
 }
 
@@ -60,161 +60,11 @@ ThemeManager::~ThemeManager()
     stopSettingNewWindowColorsOnMac();
 }
 
-/// @brief Adds the Theme to the list of themes
-/// @param theme The Theme to add
-/// @return Theme ID
-QString ThemeManager::addTheme(std::unique_ptr<ITheme> theme)
-{
-    QString id = theme->id();
-    if (!m_themes.contains(id)) {
-        m_themes.emplace(id, std::move(theme));
-    } else {
-        themeWarningLog() << "Theme(" << id << ") not added to prevent id duplication";
-    }
-    return id;
-}
-
-/// @brief Gets the Theme from the List via ID
-/// @param themeId Theme ID of theme to fetch
-/// @return Theme at themeId
-ITheme* ThemeManager::getTheme(const QString& themeId)
-{
-    return m_themes[themeId].get();
-}
-
-QString ThemeManager::addIconTheme(IconTheme theme)
-{
-    QString id = theme.id();
-    if (!m_icons.contains(id)) {
-        m_icons.emplace(id, std::move(theme));
-    } else {
-        themeWarningLog() << "IconTheme(" << id << ") not added to prevent id duplication";
-    }
-    return id;
-}
-
-void ThemeManager::initializeThemes()
-{
-    // Icon themes
-    initializeIcons();
-
-    // Initialize widget themes
-    initializeWidgets();
-}
-
-void ThemeManager::initializeIcons()
-{
-    // TODO: icon themes and instance icons do not mesh well together. Rearrange and fix discrepancies!
-    // set icon theme search path!
-    themeDebugLog() << "<> Initializing Icon Themes";
-
-    for (const QString& id : s_builtinIcons) {
-        IconTheme theme(id, QString(":/icons/%1").arg(id));
-        if (!theme.load()) {
-            themeWarningLog() << "Couldn't load built-in icon theme" << id;
-            continue;
-        }
-
-        addIconTheme(std::move(theme));
-        themeDebugLog() << "Loaded Built-In Icon Theme" << id;
-    }
-
-    if (!m_iconThemeFolder.mkpath(".")) {
-        themeWarningLog() << "Couldn't create icon theme folder";
-    }
-    themeDebugLog() << "Icon Theme Folder Path:" << m_iconThemeFolder.absolutePath();
-
-    for (const auto& entry :
-         QDirListing(m_iconThemeFolder.path(), QDirListing::IteratorFlag::DirsOnly | QDirListing::IteratorFlag::ResolveSymlinks)) {
-        QDir dir(entry.filePath());
-        IconTheme theme(dir.dirName(), dir.path());
-        if (!theme.load()) {
-            continue;
-        }
-
-        addIconTheme(std::move(theme));
-        themeDebugLog() << "Loaded Custom Icon Theme from" << dir.path();
-    }
-
-    themeDebugLog() << "<> Icon themes initialized.";
-}
-
-void ThemeManager::initializeWidgets()
-{
-    themeDebugLog() << "<> Initializing Widget Themes";
-    themeDebugLog() << "Loading Built-in Theme:" << addTheme(std::make_unique<SystemTheme>(m_defaultStyle, m_defaultPalette, true));
-    auto darkThemeId = addTheme(std::make_unique<DarkTheme>());
-    themeDebugLog() << "Loading Built-in Theme:" << darkThemeId;
-    themeDebugLog() << "Loading Built-in Theme:" << addTheme(std::make_unique<BrightTheme>());
-
-    themeDebugLog() << "<> Initializing System Widget Themes";
-    QStringList styles = QStyleFactory::keys();
-    for (auto& st : styles) {
-#ifdef Q_OS_WINDOWS
-        if (QSysInfo::productVersion() != "11" && st == "windows11") {
-            continue;
-        }
-#endif
-        themeDebugLog() << "Loading System Theme:" << addTheme(std::make_unique<SystemTheme>(st, m_defaultPalette, false));
-    }
-
-    // TODO: need some way to differentiate same name themes in different subdirectories
-    //  (maybe smaller grey text next to theme name in dropdown?)
-
-    if (!m_applicationThemeFolder.mkpath(".")) {
-        themeWarningLog() << "Couldn't create theme folder";
-    }
-    themeDebugLog() << "Theme Folder Path:" << m_applicationThemeFolder.absolutePath();
-
-    for (const auto& directoryEntry :
-         QDirListing(m_applicationThemeFolder.path(), QDirListing::IteratorFlag::DirsOnly | QDirListing::IteratorFlag::ResolveSymlinks)) {
-        QDir dir(directoryEntry.filePath());
-        QFileInfo themeJson(dir.absoluteFilePath("theme.json"));
-        if (themeJson.exists()) {
-            // Load "theme.json" based themes
-            themeDebugLog() << "Loading JSON Theme from:" << themeJson.absoluteFilePath();
-            addTheme(std::make_unique<CustomTheme>(getTheme(darkThemeId), themeJson, true));
-        } else {
-            // Load pure QSS Themes
-            for (const auto& stylesheetEntry :
-                 QDirListing(dir.absoluteFilePath(""), { "*.qss", "*.css" },
-                             QDirListing::IteratorFlag::FilesOnly | QDirListing::IteratorFlag::ResolveSymlinks)) {
-                QFile customThemeFile(stylesheetEntry.absoluteFilePath());
-                QFileInfo customThemeFileInfo(customThemeFile);
-                themeDebugLog() << "Loading QSS Theme from:" << customThemeFileInfo.absoluteFilePath();
-                addTheme(std::make_unique<CustomTheme>(getTheme(darkThemeId), customThemeFileInfo, false));
-            }
-        }
-    }
-
-    themeDebugLog() << "<> Widget themes initialized.";
-}
-
 #ifndef Q_OS_MACOS
 void ThemeManager::setTitlebarColorOnMac(WId windowId, const QColor& color) {}
 void ThemeManager::setTitlebarColorOfAllWindowsOnMac(const QColor& color) {}
 void ThemeManager::stopSettingNewWindowColorsOnMac() {}
 #endif
-
-QList<IconTheme*> ThemeManager::getValidIconThemes()
-{
-    QList<IconTheme*> ret;
-    ret.reserve(static_cast<qsizetype>(m_icons.size()));
-    for (auto&& [id, theme] : m_icons) {
-        ret.append(&theme);
-    }
-    return ret;
-}
-
-QList<ITheme*> ThemeManager::getValidApplicationThemes()
-{
-    QList<ITheme*> ret;
-    ret.reserve(static_cast<qsizetype>(m_themes.size()));
-    for (auto&& [id, theme] : m_themes) {
-        ret.append(theme.get());
-    }
-    return ret;
-}
 
 QList<CatPack*> ThemeManager::getValidCatPacks()
 {
@@ -226,68 +76,38 @@ QList<CatPack*> ThemeManager::getValidCatPacks()
     return ret;
 }
 
-bool ThemeManager::isValidIconTheme(const QString& id)
-{
-    return !id.isEmpty() && m_icons.contains(id);
-}
-
-bool ThemeManager::isValidApplicationTheme(const QString& id)
-{
-    return !id.isEmpty() && m_themes.contains(id);
-}
-
-QDir ThemeManager::getIconThemesFolder()
-{
-    return m_iconThemeFolder;
-}
-
-QDir ThemeManager::getApplicationThemesFolder()
-{
-    return m_applicationThemeFolder;
-}
-
 QDir ThemeManager::getCatPacksFolder()
 {
     return m_catPacksFolder;
 }
 
-void ThemeManager::setIconTheme(const QString& name)
-{
-    if (!m_icons.contains(name)) {
-        themeWarningLog() << "Tried to set invalid icon theme:" << name;
-        return;
-    }
-
-    QIcon::setThemeName(name);
-}
-
-void ThemeManager::setApplicationTheme(const QString& name, bool initial)
-{
-    auto systemPalette = qApp->palette();
-    auto themeIter = m_themes.find(name);
-    if (themeIter != m_themes.end()) {
-        auto& theme = themeIter->second;
-        themeDebugLog() << "applying theme" << theme->name();
-        theme->apply(initial);
-        setTitlebarColorOfAllWindowsOnMac(qApp->palette().window().color());
-
-        m_logColors = theme->logColorScheme();
-    } else {
-        themeWarningLog() << "Tried to set invalid theme:" << name;
-    }
-}
-
 void ThemeManager::applyCurrentlySelectedTheme(bool initial)
 {
-    auto* settings = APPLICATION->settings();
-    setIconTheme(settings->get("IconTheme").toString());
-    themeDebugLog() << "<> Icon theme set.";
-    auto applicationTheme = settings->get("ApplicationTheme").toString();
-    if (applicationTheme == "") {
-        applicationTheme = m_defaultStyle;
+    const QString mode = APPLICATION->settings()->get("ColorMode").toString();
+    bool dark = mode == "dark";
+    if (mode == "system") {
+        // This is what was set for the last theme otherwise
+        QGuiApplication::styleHints()->unsetColorScheme();
+        dark = QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
     }
-    setApplicationTheme(applicationTheme, initial);
-    themeDebugLog() << "<> Application theme set.";
+
+    QIcon::setThemeName(dark ? "flat_white" : "flat");
+    auto& theme = dark ? m_darkTheme : m_lightTheme;
+    themeDebugLog() << "applying theme" << theme.name();
+    theme.apply(initial);
+    setTitlebarColorOfAllWindowsOnMac(qApp->palette().window().color());
+    m_logColors = theme.logColorScheme();
+}
+
+bool ThemeManager::isDark() const
+{
+    return Graphite::active() != nullptr && Graphite::active()->dark;
+}
+
+void ThemeManager::toggleDarkMode()
+{
+    APPLICATION->settings()->set("ColorMode", isDark() ? "light" : "dark");
+    applyCurrentlySelectedTheme();
 }
 
 QString ThemeManager::getCatPack(const QString& catName)
@@ -316,7 +136,8 @@ QString ThemeManager::addCatPack(std::unique_ptr<CatPack> catPack)
 
 void ThemeManager::initializeCatPacks()
 {
-    QList<std::pair<QString, QString>> defaultCats{ { "kitteh", QObject::tr("Background Cat (from MultiMC)") },
+    QList<std::pair<QString, QString>> defaultCats{ { "wag", QObject::tr("Wagging Tail") },
+                                                    { "kitteh", QObject::tr("Background Cat (from MultiMC)") },
                                                     { "rory", QObject::tr("Rory ID 11 (drawn by Ashtaka)") },
                                                     { "rory-flat", QObject::tr("Rory ID 11 (flat edition, drawn by Ashtaka)") },
                                                     { "teawie", QObject::tr("Teawie (drawn by SympathyTea)") } };
@@ -366,10 +187,7 @@ void ThemeManager::initializeCatPacks()
 
 void ThemeManager::refresh()
 {
-    m_themes.clear();
-    m_icons.clear();
     m_catPacks.clear();
 
-    initializeThemes();
     initializeCatPacks();
 }

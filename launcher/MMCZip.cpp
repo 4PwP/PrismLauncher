@@ -75,7 +75,7 @@ Result<> compressDirFiles(ArchiveWriter& zip, QString dir, QFileInfoList files)
     if (!directory.exists())
         return std::unexpected{ "Directory does not exist" };
 
-    for (auto e : files) {
+    for (const auto& e : files) {
         auto filePath = directory.relativeFilePath(e.absoluteFilePath());
         auto srcPath = e.absoluteFilePath();
         TRY(zip.addFile(srcPath, filePath))
@@ -129,7 +129,7 @@ Result<> createModdedJar(QString sourceJarPath, QString targetJarPath, const QLi
             auto files = QFileInfoList();
             collectFileListRecursively(what_to_zip, nullptr, &files, nullptr);
 
-            for (auto e : files) {
+            for (const auto& e : files) {
                 if (addedFiles.contains(e.filePath()))
                     files.removeAll(e);
             }

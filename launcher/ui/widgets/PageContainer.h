@@ -48,8 +48,12 @@ class IconLabel;
 class QSortFilterProxyModel;
 class PageModel;
 class QLabel;
+class QLineEdit;
+class QVBoxLayout;
+class QHBoxLayout;
 class QListView;
 class QLineEdit;
+class QVBoxLayout;
 class QStackedLayout;
 class QGridLayout;
 
@@ -63,6 +67,10 @@ class PageContainer : public QWidget, public BasePageContainer {
     void addButtons(QLayout* buttons);
 
     void useSidebarStyle(bool sidebar);
+    /// Whether the name of the page is shown above it
+    void setHeaderVisible(bool visible);
+    /// Adds a field above the list of pages to find settings by what is written next to them
+    void enableSearch();
 
     void setSaveOnPageChange(bool save) { m_saveOnPageChange = save; }
 
@@ -95,7 +103,9 @@ class PageContainer : public QWidget, public BasePageContainer {
     void hidePageList() { m_pageList->hide(); }
 
    private:
+    void search(const QString& text);
     void createUI();
+    void updateFooter();
     void retranslate();
 
    public slots:
@@ -117,6 +127,10 @@ class PageContainer : public QWidget, public BasePageContainer {
     QStackedLayout* m_pageStack;
     QListView* m_pageList;
     QLabel* m_header;
+    QLineEdit* m_search = nullptr;
+    QVBoxLayout* m_listLayout = nullptr;
     QGridLayout* m_layout;
+    QHBoxLayout* m_bottomLayout = nullptr;
+    QWidget* m_footer = nullptr;
     bool m_saveOnPageChange = false;
 };

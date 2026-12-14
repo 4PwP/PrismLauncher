@@ -45,7 +45,7 @@ class ModrinthPackExportTask : public Task {
    private:
     struct ResolvedFile {
         QString sha1, sha512, url;
-        qint64 size;
+        qint64 size{};
         ModPlatform::SideType side;
     };
 

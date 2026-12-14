@@ -49,6 +49,7 @@
 #include "Json.h"
 #include "settings/SettingsObject.h"
 #include "tools/BaseProfiler.h"
+#include "ui/dialogs/AppPickerDialog.h"
 
 ExternalToolsPage::ExternalToolsPage(QWidget* parent) : QWidget(parent), m_ui(new Ui::ExternalToolsPage)
 {
@@ -56,8 +57,8 @@ ExternalToolsPage::ExternalToolsPage(QWidget* parent) : QWidget(parent), m_ui(ne
 
     m_ui->jsonEditorTextBox->setClearButtonEnabled(true);
 
-    m_ui->jvisualvmLink->setOpenExternalLinks(true);
-    m_ui->jprofilerLink->setOpenExternalLinks(true);
+    m_ui->jprofilerLink->setLinks({ { tr("Help"), "https://www.ej-technologies.com/products/jprofiler/overview.html" } });
+    m_ui->jvisualvmLink->setLinks({ { tr("Help"), "https://visualvm.github.io/" } });
 
     m_ui->worldToolTree->header()->setStretchLastSection(false);
     m_ui->worldToolTree->header()->setSectionResizeMode(0, QHeaderView::Interactive);
@@ -100,21 +101,11 @@ void ExternalToolsPage::setupWorldToolBrowseBtn(QTreeWidgetItem* item)
     auto* btn = new QPushButton("...");
     btn->setFixedWidth(30);
     connect(btn, &QPushButton::clicked, this, [this, item]() {
-#ifdef Q_OS_WIN
-        const QString filter = tr("Executables (*.exe *.bat);;All Files (*)");
-#else
-        const QString filter = tr("All Files (*)");
-#endif
-        const QString filePath = QFileDialog::getOpenFileName(this, tr("Select Executable"), QString(), filter);
-        if (!filePath.isEmpty()) {
-            QFileInfo fileInfo(filePath);
-            if (!fileInfo.isExecutable()) {
-                QMessageBox::warning(this, tr("Invalid command"), tr("The selected file is not executable"));
-                return;
-            }
-            item->setText(1, Commandline::quoteForSplitCommand(filePath) + " ${WORLD_PATH}");
+        const auto app = AppPickerDialog::pick(this, tr("Choose a World Tool"));
+        if (app) {
+            item->setText(1, app->command + " ${WORLD_PATH}");
             if (item->text(0).trimmed().isEmpty()) {
-                item->setText(0, fileInfo.baseName());
+                item->setText(0, app->name);
             }
         }
     });
@@ -181,22 +172,21 @@ void ExternalToolsPage::on_jprofilerCheckBtn_clicked()
 
 void ExternalToolsPage::on_jvisualvmPathBtn_clicked()
 {
-    QString rawDir = m_ui->jvisualvmPathEdit->text();
+    const auto app = AppPickerDialog::pick(this, tr("Choose VisualVM"), {}, tr("VisualVM"));
+    if (!app) {
+        return;
+    }
+    // It gets started with arguments of its own, so only the program matters
+    QString path = Commandline::splitArgs(app->command).value(0);
+    if (!QFileInfo(path).isAbsolute()) {
+        path = QStandardPaths::findExecutable(path);
+    }
     QString error;
-    do {
-        rawDir = QFileDialog::getOpenFileName(this, tr("VisualVM Executable"), rawDir);
-        if (rawDir.isEmpty()) {
-            break;
-        }
-        QString cookedDir = FS::NormalizePath(rawDir);
-        if (!APPLICATION->profilers()["jvisualvm"]->check(cookedDir, &error)) {
-            QMessageBox::critical(this, tr("Error"), tr("Error while checking VisualVM install:\n%1").arg(error));
-            continue;
-        }
-        m_ui->jvisualvmPathEdit->setText(cookedDir);
-        break;
-
-    } while (true);
+    if (!APPLICATION->profilers()["jvisualvm"]->check(path, &error)) {
+        QMessageBox::critical(this, tr("Error"), tr("Error while checking VisualVM install:\n%1").arg(error));
+        return;
+    }
+    m_ui->jvisualvmPathEdit->setText(path);
 }
 void ExternalToolsPage::on_jvisualvmCheckBtn_clicked()
 {
@@ -227,25 +217,9 @@ void ExternalToolsPage::on_worldToolRemoveBtn_clicked()
 
 void ExternalToolsPage::on_jsonEditorBrowseBtn_clicked()
 {
-    QString rawFile = QFileDialog::getOpenFileName(this, tr("Text Editor"),
-                                                   m_ui->jsonEditorTextBox->text().isEmpty()
-#if defined(Q_OS_LINUX)
-                                                       ? QString("/usr/bin")
-#else
-                                                       ? QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation).first()
-#endif
-                                                       : m_ui->jsonEditorTextBox->text());
-
-    if (rawFile.isEmpty()) {
-        return;
-    }
-    QString cookedFile = FS::NormalizePath(rawFile);
-
-    // it has to exist and be an executable
-    if (QFileInfo(cookedFile).exists() && QFileInfo(cookedFile).isExecutable()) {
-        m_ui->jsonEditorTextBox->setText(cookedFile);
-    } else {
-        QMessageBox::warning(this, tr("Invalid"), tr("The file chosen does not seem to be an executable"));
+    const auto app = AppPickerDialog::pick(this, tr("Choose a Text Editor"), "text/plain");
+    if (app) {
+        m_ui->jsonEditorTextBox->setText(app->command);
     }
 }
 

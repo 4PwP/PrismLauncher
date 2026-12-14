@@ -96,7 +96,6 @@ class NewInstanceDialog : public QDialog, public BasePageProvider {
     Ui::NewInstanceDialog* ui = nullptr;
     PageContainer* m_container = nullptr;
     QDialogButtonBox* m_buttons = nullptr;
-    QCheckBox* m_copyTemplateDirCheckbox = nullptr;
 
     QString m_instIconKey;
     ImportPage* m_importPage = nullptr;

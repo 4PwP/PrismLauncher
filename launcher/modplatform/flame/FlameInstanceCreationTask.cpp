@@ -37,6 +37,7 @@
 
 #include "QObjectPtr.h"
 #include "minecraft/mod/tasks/LocalResourceUpdateTask.h"
+#include "modplatform/helpers/HashUtils.h"
 #include "modplatform/flame/FileResolvingTask.h"
 #include "modplatform/flame/FlameAPI.h"
 #include "modplatform/flame/FlameModIndex.h"
@@ -292,16 +293,7 @@ QString FlameCreationTask::getVersionForLoader(const QString& uid,
             return {};
         }
 
-        if (!vlist->isLoaded()) {
-            QEventLoop loadVersionLoop;
-            auto task = vlist->getLoadTask();
-            connect(task.get(), &Task::finished, &loadVersionLoop, &QEventLoop::quit);
-            if (!task->isRunning()) {
-                task->start();
-            }
-
-            loadVersionLoop.exec();
-        }
+        vlist->waitToLoad();
 
         for (const auto& version : vlist->versions()) {
             // first recommended build we find, we use.
@@ -640,6 +632,11 @@ void FlameCreationTask::setupDownloadJob()
         if (!result.version.downloadUrl.isEmpty()) {
             qDebug() << "Will download" << result.version.downloadUrl << "to" << *path;
             auto dl = Net::ApiRequest::makeFile(result.version.downloadUrl, *path);
+            if (const auto algorithm = Hashing::cryptographicAlgorithm(result.version.hashType)) {
+                dl->setLocalSource(*path, [target = *path, algorithm, hash = QByteArray::fromHex(result.version.hash.toLatin1())] {
+                    return APPLICATION->instances()->findSameFile(target, *algorithm, hash);
+                });
+            }
             m_filesJob->addNetAction(dl);
         }
     }

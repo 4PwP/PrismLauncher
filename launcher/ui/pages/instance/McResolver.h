@@ -1,3 +1,5 @@
+#pragma once
+
 #include <QtNetwork/qtcpsocket.h>
 #include <QDnsLookup>
 #include <QHostInfo>

@@ -54,9 +54,9 @@
 
 static constexpr QLatin1String g_defaultLangCode("en_US");
 
-namespace {
 enum class FileType : std::uint8_t { None, Qm, Po };
 
+namespace {
 QString getSystemLocaleName()
 {
     return QLocale::system().name();

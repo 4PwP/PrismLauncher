@@ -33,12 +33,12 @@ struct Modpack {
 
     // json data
     QString uuid;
-    int id;
-    int versionId;
+    int id{};
+    int versionId{};
     QString name;
     QString version;
     QString mcVersion;
-    int totalPlayTime;
+    int totalPlayTime{};
     // not needed for instance creation
     QVariant jvmArgs;
 

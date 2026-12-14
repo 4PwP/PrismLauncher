@@ -26,7 +26,7 @@ PrintServers::PrintServers(LaunchTask* parent, const QStringList& servers) : Lau
 
 void PrintServers::executeTask()
 {
-    for (QString server : m_servers) {
+    for (const QString& server : m_servers) {
         QHostInfo::lookupHost(server, this, &PrintServers::resolveServer);
     }
 }
@@ -34,27 +34,21 @@ void PrintServers::executeTask()
 void PrintServers::resolveServer(const QHostInfo& host_info)
 {
     QString server = host_info.hostName();
-    QString addresses = server + " resolves to:\n  ";
-
-    if (!host_info.addresses().isEmpty()) {
-        for (QHostAddress address : host_info.addresses()) {
-            addresses += address.toString();
-            if (!host_info.addresses().endsWith(address)) {
-                addresses += ", ";
-            }
-        }
-    } else {
-        addresses += "N/A";
+    const auto found = host_info.addresses();
+    QString addresses = server + ": " + (found.isEmpty() ? QStringLiteral("not found") : found.first().toString());
+    if (found.size() > 1) {
+        addresses += QString(" and %1 more").arg(found.size() - 1);
     }
-    addresses += "\n";
 
     m_server_to_address.insert(server, addresses);
 
     // print server info in order once all servers are resolved
     if (m_server_to_address.size() >= m_servers.size()) {
-        for (QString serv : m_servers) {
-            emit logLine(m_server_to_address.value(serv), MessageLevel::Launcher);
+        QString text = "Servers:";
+        for (const QString& serv : m_servers) {
+            text += "\n  " + m_server_to_address.value(serv);
         }
+        emit logLine(text + "\n", MessageLevel::Launcher);
         emitSucceeded();
     }
 }

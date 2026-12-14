@@ -27,7 +27,7 @@ struct Modpack {
     bool bugged = false;
     bool broken = false;
 
-    PackType type;
+    PackType type{};
     QString packCode;
 };
 

@@ -37,6 +37,11 @@
 #include "FileSystem.h"
 #include "Json.h"
 
+#include <QDirListing>
+#include <QFutureWatcher>
+#include <QSet>
+#include <QtConcurrentRun>
+#include <algorithm>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QFile>
@@ -176,7 +181,7 @@ auto HttpMetaCache::evictAll() -> bool
     for (QString& base : m_entries.keys()) {
         EntryMap& map = m_entries[base];
         qCDebug(taskHttpMetaCacheLogC) << "Evicting base" << base;
-        for (MetaEntryPtr entry : map.entry_list) {
+        for (const MetaEntryPtr& entry : map.entry_list) {
             if (!evictEntry(entry))
                 qCWarning(taskHttpMetaCacheLogC) << "Unexpected missing cache entry" << entry->m_basePath;
         }
@@ -185,6 +190,51 @@ auto HttpMetaCache::evictAll() -> bool
         ret &= FS::deleteContents(map.base_path);
     }
     return ret;
+}
+
+void HttpMetaCache::prune(const QString& folder, qint64 maximumSize)
+{
+    auto* watcher = new QFutureWatcher<QStringList>(this);
+    connect(watcher, &QFutureWatcher<QStringList>::finished, this, [this, watcher] {
+        const auto deleted = watcher->result();
+        watcher->deleteLater();
+        if (deleted.isEmpty()) {
+            return;
+        }
+        const QSet<QString> paths(deleted.begin(), deleted.end());
+        for (auto& base : m_entries) {
+            base.entry_list.removeIf(
+                [&](auto entry) { return paths.contains(QDir::cleanPath(FS::PathCombine(base.base_path, entry.key()))); });
+        }
+        SaveEventually();
+    });
+    watcher->setFuture(QtConcurrent::run([folder, maximumSize] {
+        constexpr qint64 hour = 60 * 60;
+        constexpr qint64 maximumAge = 14 * 24 * hour;
+
+        QList<QFileInfo> files;
+        qint64 size = 0;
+        for (const auto& file : QDirListing(folder, QDirListing::IteratorFlag::FilesOnly | QDirListing::IteratorFlag::Recursive)) {
+            files.append(file.fileInfo());
+            size += file.size();
+        }
+        std::ranges::sort(files, {}, [](const QFileInfo& file) { return file.lastModified(); });
+
+        QStringList deleted;
+        const auto now = QDateTime::currentDateTime();
+        for (const auto& file : files) {
+            const qint64 age = file.lastModified().secsTo(now);
+            // Could still be in use
+            if (age < hour || (age < maximumAge && size <= maximumSize)) {
+                break;
+            }
+            if (QFile::remove(file.filePath())) {
+                size -= file.size();
+                deleted.append(QDir::cleanPath(file.absoluteFilePath()));
+            }
+        }
+        return deleted;
+    }));
 }
 
 auto HttpMetaCache::staleEntry(QString base, QString resource_path) -> MetaEntryPtr
@@ -296,8 +346,8 @@ void HttpMetaCache::SaveNow()
     Json::writeString(toplevel, "version", "1");
 
     QJsonArray entriesArr;
-    for (auto group : m_entries) {
-        for (auto entry : group.entry_list) {
+    for (const auto& group : m_entries) {
+        for (const auto& entry : group.entry_list) {
             // do not save stale entries. they are dead.
             if (entry->m_stale) {
                 continue;

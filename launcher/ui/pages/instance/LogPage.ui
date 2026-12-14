@@ -10,79 +10,46 @@
     <height>782</height>
    </rect>
   </property>
-  <layout class="QGridLayout" name="gridLayout">
+  <layout class="QVBoxLayout" name="verticalLayout">
+   <property name="spacing">
+    <number>8</number>
+   </property>
    <property name="leftMargin">
     <number>0</number>
    </property>
    <property name="topMargin">
     <number>0</number>
    </property>
+   <property name="rightMargin">
+    <number>0</number>
+   </property>
    <property name="bottomMargin">
     <number>0</number>
    </property>
-   <item row="1" column="0" colspan="5">
-    <widget class="LogView" name="text">
-     <property name="undoRedoEnabled">
-      <bool>false</bool>
+   <item>
+    <layout class="QHBoxLayout" name="horizontalLayout" stretch="1,0,0,0,0">
+     <property name="spacing">
+      <number>8</number>
      </property>
-     <property name="readOnly">
-      <bool>true</bool>
-     </property>
-     <property name="plainText">
-      <string notr="true"/>
-     </property>
-     <property name="textInteractionFlags">
-      <set>Qt::LinksAccessibleByKeyboard|Qt::LinksAccessibleByMouse|Qt::TextBrowserInteraction|Qt::TextSelectableByKeyboard|Qt::TextSelectableByMouse</set>
-     </property>
-     <property name="centerOnScroll">
-      <bool>false</bool>
-     </property>
-    </widget>
-   </item>
-   <item row="0" column="0" colspan="5">
-    <layout class="QHBoxLayout" name="horizontalLayout">
      <item>
-      <widget class="QCheckBox" name="trackLogCheckbox">
-       <property name="text">
-        <string>Keep updating</string>
+      <widget class="QLineEdit" name="searchBar">
+       <property name="toolTip">
+        <string>Enter jumps to the next match, Shift+Enter to the previous one</string>
        </property>
-       <property name="checked">
+       <property name="placeholderText">
+        <string>Search</string>
+       </property>
+       <property name="clearButtonEnabled">
         <bool>true</bool>
        </property>
       </widget>
      </item>
      <item>
-      <widget class="QCheckBox" name="wrapCheckbox">
-       <property name="text">
-        <string>Wrap lines</string>
-       </property>
-       <property name="checked">
-        <bool>true</bool>
+      <widget class="QComboBox" name="gameBox">
+       <property name="toolTip">
+        <string>Which copy of the game to show</string>
        </property>
       </widget>
-     </item>
-     <item>
-      <widget class="QCheckBox" name="colorCheckbox">
-       <property name="text">
-        <string>Color lines</string>
-       </property>
-       <property name="checked">
-        <bool>true</bool>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <spacer name="horizontalSpacer">
-       <property name="orientation">
-        <enum>Qt::Horizontal</enum>
-       </property>
-       <property name="sizeHint" stdset="0">
-        <size>
-         <width>40</width>
-         <height>20</height>
-        </size>
-       </property>
-      </spacer>
      </item>
      <item>
       <widget class="QPushButton" name="btnCopy">
@@ -105,57 +72,33 @@
       </widget>
      </item>
      <item>
-      <widget class="QPushButton" name="btnClear">
-       <property name="toolTip">
-        <string>Clear the log</string>
-       </property>
+      <widget class="QToolButton" name="moreButton">
        <property name="text">
-        <string>Clear</string>
+        <string notr="true">…</string>
+       </property>
+       <property name="popupMode">
+        <enum>QToolButton::InstantPopup</enum>
        </property>
       </widget>
      </item>
     </layout>
    </item>
-   <item row="2" column="2">
-    <widget class="QPushButton" name="findButton">
-     <property name="sizePolicy">
-      <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
-       <horstretch>0</horstretch>
-       <verstretch>0</verstretch>
-      </sizepolicy>
+   <item>
+    <widget class="LogView" name="text">
+     <property name="undoRedoEnabled">
+      <bool>false</bool>
      </property>
-     <property name="text">
-      <string>Find</string>
+     <property name="readOnly">
+      <bool>true</bool>
      </property>
-    </widget>
-   </item>
-   <item row="2" column="4">
-    <widget class="QPushButton" name="btnBottom">
-     <property name="sizePolicy">
-      <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
-       <horstretch>0</horstretch>
-       <verstretch>0</verstretch>
-      </sizepolicy>
+     <property name="plainText">
+      <string notr="true"/>
      </property>
-     <property name="toolTip">
-      <string>Scroll all the way to bottom</string>
+     <property name="textInteractionFlags">
+      <set>Qt::LinksAccessibleByKeyboard|Qt::LinksAccessibleByMouse|Qt::TextBrowserInteraction|Qt::TextSelectableByKeyboard|Qt::TextSelectableByMouse</set>
      </property>
-     <property name="text">
-      <string>Bottom</string>
-     </property>
-    </widget>
-   </item>
-   <item row="2" column="3">
-    <widget class="Line" name="line">
-     <property name="orientation">
-      <enum>Qt::Vertical</enum>
-     </property>
-    </widget>
-   </item>
-   <item row="2" column="0" colspan="2">
-    <widget class="QLineEdit" name="searchBar">
-     <property name="placeholderText">
-      <string>Search</string>
+     <property name="centerOnScroll">
+      <bool>false</bool>
      </property>
     </widget>
    </item>
@@ -168,16 +111,6 @@
    <header>ui/widgets/LogView.h</header>
   </customwidget>
  </customwidgets>
- <tabstops>
-  <tabstop>trackLogCheckbox</tabstop>
-  <tabstop>wrapCheckbox</tabstop>
-  <tabstop>colorCheckbox</tabstop>
-  <tabstop>btnCopy</tabstop>
-  <tabstop>btnPaste</tabstop>
-  <tabstop>btnClear</tabstop>
-  <tabstop>text</tabstop>
-  <tabstop>findButton</tabstop>
- </tabstops>
  <resources/>
  <connections/>
 </ui>

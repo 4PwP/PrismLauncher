@@ -8,7 +8,7 @@
 
 // Values taken from:
 // https://minecraft.wiki/w/Pack_format#List_of_resource_pack_formats
-static const QMap<std::pair<int, int>, std::pair<Version, Version>> s_pack_format_versions = {
+static const QMap<std::pair<int, int>, std::pair<Version, Version>> s_resourcePackFormatVersions = {
     { { 1, 0 }, { Version("1.6.1"), Version("1.8.9") } },
     { { 2, 0 }, { Version("1.9"), Version("1.10.2") } },
     { { 3, 0 }, { Version("1.11"), Version("1.12.2") } },
@@ -98,5 +98,5 @@ static const QMap<std::pair<int, int>, std::pair<Version, Version>> s_pack_forma
 
 QMap<std::pair<int, int>, std::pair<Version, Version>> ResourcePack::mappings() const
 {
-    return s_pack_format_versions;
+    return s_resourcePackFormatVersions;
 }

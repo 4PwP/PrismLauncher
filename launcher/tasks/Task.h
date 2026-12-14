@@ -130,6 +130,11 @@ class Task : public QObject, public QRunnable {
     // Copies the other task's status, details, progress, and step progress to this task; and sets up connections for future propagation
     void propagateFromOther(Task* other);
 
+    /// Runs a task to its end (starting it if needed) while the interface stays responsive
+    static void waitFor(Task& task);
+    /// Makes everything that is inside of waitFor() give up right away
+    static void stopWaiting();
+
    protected:
     void logWarning(const QString& line);
 

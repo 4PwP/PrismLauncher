@@ -36,24 +36,25 @@
 
 #pragma once
 
-#include <QMainWindow>
-#include <memory>
-
-#include "ui/pages/BasePage.h"
+#include <QModelIndex>
+#include <QWidget>
 
 #include "minecraft/auth/AccountList.h"
+#include "ui/pages/BasePage.h"
 
-namespace Ui {
-class AccountListPage;
-}
+class PlayerFigure;
+class QAction;
+class QLabel;
+class QListView;
+class QMenu;
+class QPushButton;
+class QToolButton;
 
-class AuthenticateTask;
-
-class AccountListPage : public QMainWindow, public BasePage {
+/// Pick an account on the left, see and change what it looks like on the right
+class AccountListPage : public QWidget, public BasePage {
     Q_OBJECT
    public:
-    explicit AccountListPage(QWidget* parent = 0);
-    ~AccountListPage();
+    explicit AccountListPage(QWidget* parent = nullptr);
 
     QString displayName() const override { return tr("Accounts"); }
     QIcon icon() const override
@@ -68,28 +69,45 @@ class AccountListPage : public QMainWindow, public BasePage {
     QString helpPage() const override { return "getting-started/adding-an-account"; }
     void retranslate() override;
 
-   public slots:
-    void on_actionAddMicrosoft_triggered();
-    void on_actionAddOffline_triggered();
-    void on_actionRemove_triggered();
-    void on_actionRefresh_triggered();
-    void on_actionSetDefault_triggered();
-    void on_actionNoDefault_triggered();
-    void on_actionManageSkins_triggered();
-    void on_actionMoveUp_triggered();
-    void on_actionMoveDown_triggered();
-
-    void listChanged();
-
-    //! Updates the states of the dialog's buttons.
-    void updateButtonStates();
-
-   protected slots:
-    void ShowContextMenu(const QPoint& pos);
-
    private:
-    void changeEvent(QEvent* event) override;
-    QMenu* createPopupMenu() override;
+    void addMicrosoft();
+    void addOffline();
+    void remove();
+    void refresh();
+    void toggleDefault();
+    void manageSkins();
+    void move(int delta);
+
+    void showContextMenu(const QPoint& pos);
+    /// Shows the selected account, or how to add one if there is none
+    void updateDetails();
+    /// Makes sure that something is selected if possible
+    void ensureSelection();
+
+    QModelIndex selectedIndex() const;
+    MinecraftAccountPtr selectedAccount() const;
+
     AccountList* m_accounts;
-    Ui::AccountListPage* ui;
+
+    QListView* m_list;
+    QPushButton* m_addMicrosoft;
+    QPushButton* m_addOffline;
+
+    PlayerFigure* m_figure;
+    QLabel* m_name;
+    QLabel* m_status;
+    QPushButton* m_skins;
+    QPushButton* m_delete;
+
+    QMenu* m_menu;
+    QAction* m_default;
+    QAction* m_refresh;
+    QAction* m_moveUp;
+    QAction* m_moveDown;
+    QAction* m_remove;
+
+    /// What the figure currently shows, to avoid loading it over and over again
+    QString m_shownAccount;
+    QByteArray m_shownSkin;
+    QString m_shownCape;
 };

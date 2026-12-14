@@ -1,116 +1,117 @@
 <p align="center">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="/program_info/org.prismlauncher.PrismLauncher.logo-darkmode.svg">
-  <source media="(prefers-color-scheme: light)" srcset="/program_info/org.prismlauncher.PrismLauncher.logo.svg">
-  <img alt="Prism Launcher" src="/program_info/org.prismlauncher.PrismLauncher.logo.svg" width="40%">
-</picture>
+  <img src="program_info/io.github.graphite_launcher.Graphite.svg" alt="Graphite logo" width="128">
+</p>
+
+<h1 align="center">Graphite</h1>
+
+<p align="center">
+  A Minecraft launcher with a liquid glass look.<br>
+  Keep as many separate installations as you like, each with its own version, mods and settings.
 </p>
 
 <p align="center">
-  Prism Launcher is a custom launcher for Minecraft that allows you to easily manage multiple installations of Minecraft at once.<br />
-  <br />This is a <b>fork</b> of the MultiMC Launcher and is <b>not</b> endorsed by it.
+  <img src="docs/screenshots/main.png" alt="Main window in dark mode, with grouped instances on the left and the player's skin on the right" width="900">
 </p>
 
-## Installation
+> [!NOTE]
+> Graphite is a fork of [Prism Launcher](https://prismlauncher.org). It is not made, endorsed by or affiliated with the Prism Launcher project, so please don't report problems with Graphite there.
 
-- All downloads and instructions for Prism Launcher can be found on our [Website](https://prismlauncher.org/download).
-- Last build status can be found in the [GitHub Actions](https://github.com/PrismLauncher/PrismLauncher/actions) tab (this also includes the pull requests status).
+## What's different
 
-<p align="center">
-<a href="https://repology.org/project/prismlauncher/versions">
-    <img src="https://repology.org/badge/vertical-allrepos/prismlauncher.svg?columns=3" alt="Packaging status">
-</a>
-</p>
+- **Glass interface** in dark and light mode, with six gem accents: sapphire, aquamarine, emerald, topaz, ruby and amethyst
+- **Your player in 3D**, with your skin and cape, in the main window and on the accounts page
+- **A layout you can rearrange** by dragging the parts of the main window around in the settings
+- **Searchable settings** that find options by what is written next to them
+- **Cancelling that works right away**, even when the connection drops during a download
+- **Less disk space used**: old downloads are cleaned up, mods you already have are reused, and copied instances share their files on disks that support it (such as Btrfs)
+- **An app picker** for choosing your text editor and other tools, instead of hunting for their path
+- **Quick join**: start an instance straight into one of its saved servers from the right-click menu
 
-### Development Builds
+Everything Prism Launcher is good at is still here: modpacks from Modrinth, CurseForge, ATLauncher, FTB and Technic, all the usual mod loaders, updates for your mods, and importing and exporting instances.
 
-Please understand that these builds are not intended for most users. There may be bugs, and other instabilities. You have been warned.
+## Screenshots
 
-There are development builds available through:
+### Light mode
 
-- [GitHub Actions](https://github.com/PrismLauncher/PrismLauncher/actions) (includes builds from pull requests opened by contributors)
-- [nightly.link](https://prismlauncher.org/nightly) (this will always point only to the latest version of develop)
+<img src="docs/screenshots/light.png" alt="Main window in light mode" width="900">
 
-These have debug information in the binaries, so their file sizes are relatively larger.
+### Mods
 
-Prebuilt Development builds are provided for **Linux**, **Windows** and **macOS**.
+Install, update, and turn mods on or off for each instance.
 
-On Linux, we also offer our own [Flatpak nightly repository](https://github.com/PrismLauncher/flatpak). Most software centers are able to install it by opening [this link](https://flatpak.prismlauncher.org/prismlauncher-nightly.flatpakref).
+<img src="docs/screenshots/mods.png" alt="List of installed mods with details about the selected one" width="900">
 
-## Community & Support
+### Modpacks
 
-Feel free to create a GitHub issue if you find a bug or want to suggest a new feature. We have multiple community spaces where other community members can help you:
+Browse and install packs without leaving the launcher.
 
-- **Our Discord server:**
+<img src="docs/screenshots/modrinth.png" alt="Browsing Modrinth modpacks" width="900">
 
-[![Prism Launcher Discord server](https://discordapp.com/api/guilds/1031648380885147709/widget.png?style=banner3)](https://prismlauncher.org/discord)
+### New instance
 
-- **Our Matrix space:**
+<img src="docs/screenshots/new-instance.png" alt="Choosing a Minecraft version and mod loader" width="900">
 
-[![Prism Launcher Space](https://img.shields.io/matrix/prismlauncher:matrix.org?style=for-the-badge&label=Matrix%20Space&logo=matrix&color=purple)](https://prismlauncher.org/matrix)
+### Appearance and accounts
 
-- **Our Subreddit:**
-
-[![r/PrismLauncher](https://img.shields.io/reddit/subreddit-subscribers/prismlauncher?style=for-the-badge&logo=reddit)](https://prismlauncher.org/reddit)
-
-## Translations
-
-The translation effort for Prism Launcher is hosted on [Weblate](https://hosted.weblate.org/projects/prismlauncher/launcher/) and information about translating Prism Launcher is available at <https://github.com/PrismLauncher/Translations>.
+| Appearance | Accounts |
+| --- | --- |
+| <img src="docs/screenshots/appearance.png" alt="Appearance settings with colors and layout"> | <img src="docs/screenshots/accounts.png" alt="Accounts page with a 3D preview of the skin"> |
 
 ## Building
 
-If you want to build Prism Launcher yourself, check the [build instructions](https://prismlauncher.org/wiki/development/build-instructions).
+There are no ready-made downloads, so you build it yourself. These steps are for Fedora; other distributions have the same packages under similar names.
 
-## Sponsors & Partners
+1. Install what's needed:
 
-We thank all the wonderful backers over at Open Collective! Support Prism Launcher by [becoming a backer](https://opencollective.com/prismlauncher).
+   ```sh
+   sudo dnf install gcc-c++ cmake ninja-build extra-cmake-modules git-core pkgconf-pkg-config \
+     qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtnetworkauth-devel qt6-qtsvg qt6-qtimageformats \
+     qt6-qttools-devel cmark-devel gamemode-devel libarchive-devel qrencode-devel tomlplusplus-devel \
+     vulkan-headers zlib-ng-compat-devel java-25-openjdk-devel scdoc
+   ```
 
-[![OpenCollective Backers](https://opencollective.com/prismlauncher/backers.svg?width=890&limit=1000)](https://opencollective.com/prismlauncher#backers)
+2. Download the source code, together with the library it includes:
 
-Thanks to JetBrains for providing us a few licenses for all their products, as part of their [Open Source program](https://www.jetbrains.com/opensource/).
+   ```sh
+   git clone https://github.com/4PwP/PrismLauncher.git graphite
+   cd graphite
+   git submodule update --init libraries/libnbtplusplus
+   ```
 
-<a href="https://jb.gg/OpenSource">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://www.jetbrains.com/company/brand/img/logo_jb_dos_4.svg">
-  <source media="(prefers-color-scheme: light)" srcset="https://resources.jetbrains.com/storage/products/company/brand/logos/jetbrains.svg">
-  <img alt="JetBrains logo" src="https://resources.jetbrains.com/storage/products/company/brand/logos/jetbrains.svg" width="40%">
-</picture>
-</a>
+3. Build and install it into a folder of your choice:
 
-Thanks to Weblate for hosting our translation efforts.
+   ```sh
+   cmake -S . -B build/release -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PWD/install"
+   cmake --build build/release
+   cmake --install build/release
+   ```
 
-<a href="https://hosted.weblate.org/engage/prismlauncher/">
-<img src="https://hosted.weblate.org/widgets/prismlauncher/-/open-graph.png" alt="Translation status" width="300" />
-</a>
+4. Start it:
 
-Thanks to Netlify for providing us their excellent web services, as part of their [Open Source program](https://www.netlify.com/open-source/).
+   ```sh
+   ./install/bin/graphite
+   ```
 
-<a href="https://www.netlify.com"> <img src="https://www.netlify.com/v3/img/components/netlify-color-accent.svg" alt="Deploys by Netlify" /> </a>
+To run the tests, use `ctest --test-dir build/release`.
 
-Thanks to the awesome people over at [MacStadium](https://www.macstadium.com/), for providing M1-Macs for development purposes!
+Graphite is developed and tested on Linux. The Windows and macOS code from Prism Launcher is still there, but hasn't been tried with these changes.
 
-<a href="https://www.macstadium.com"><img src="https://uploads-ssl.webflow.com/5ac3c046c82724970fc60918/5c019d917bba312af7553b49_MacStadium-developerlogo.png" alt="Powered by MacStadium" width="300"></a>
+## Playing
 
-## Forking/Redistributing/Custom builds policy
+You need a Microsoft account that owns Minecraft: Java Edition. Without one, you can only start the demo.
 
-You are free to fork, redistribute and provide custom builds as long as you follow the terms of the [license](LICENSE) (this is a legal responsibility), and if you made code changes rather than just packaging a custom build, please do the following as a basic courtesy:
+Your instances and settings are in `~/.local/share/Graphite`. Start it with `--dir <folder>` to keep them somewhere else.
 
-- Make it clear that your fork is not Prism Launcher and is not endorsed by or affiliated with the Prism Launcher project (<https://prismlauncher.org>).
-- Go through [CMakeLists.txt](CMakeLists.txt) and change Prism Launcher's API keys to your own or set them to empty strings (`""`) to disable them (this way the program will still compile but the functionality requiring those keys will be disabled).
+## If you publish your own build
 
-If you have any questions or want any clarification on the above conditions please make an issue and ask us.
+[CMakeLists.txt](CMakeLists.txt) still contains Prism Launcher's API keys. The Prism Launcher project asks forks to replace them with their own, or to set them to `""`, which turns off the features that need them. By building with them, you accept the [Microsoft Identity Platform Terms of Use](https://docs.microsoft.com/en-us/legal/microsoft-identity-platform/terms-of-use) and the [CurseForge 3rd Party API Terms and Conditions](https://support.curseforge.com/en/support/solutions/articles/9000207405-curse-forge-3rd-party-api-terms-and-conditions).
 
-If you are just building Prism Launcher for your distribution, please make sure to set the `Launcher_BUILD_PLATFORM` to a slug representing your distribution. Examples are `archlinux`, `fedora` and `nixpkgs`.
+## Credits and license
 
-Note that if you build this software without removing the provided API keys in [CMakeLists.txt](CMakeLists.txt) you are accepting the following terms and conditions:
+Graphite builds on the work of the [Prism Launcher](https://github.com/PrismLauncher/PrismLauncher), PolyMC and [MultiMC](https://github.com/MultiMC/Launcher) contributors.
 
-- [Microsoft Identity Platform Terms of Use](https://docs.microsoft.com/en-us/legal/microsoft-identity-platform/terms-of-use)
-- [CurseForge 3rd Party API Terms and Conditions](https://support.curseforge.com/en/support/solutions/articles/9000207405-curse-forge-3rd-party-api-terms-and-conditions)
+The code is available under the [GPL-3.0-only](LICENSE) license. See [COPYING.md](COPYING.md) for the licenses of everything that's included.
 
-If you do not agree with these terms and conditions, then remove the associated API keys from the [CMakeLists.txt](CMakeLists.txt) file by setting them to an empty string (`""`).
+The logo is based on the Prism Launcher logo by the Prism Launcher Contributors, with a recolored outline, and is available under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
-## License [![https://github.com/PrismLauncher/PrismLauncher/blob/develop/LICENSE](https://img.shields.io/github/license/PrismLauncher/PrismLauncher?label=License&logo=gnu&color=C4282D)](LICENSE)
-
-All launcher code is available under the GPL-3.0-only license.
-
-The logo and related assets are under the CC BY-SA 4.0 license.
+Minecraft is a trademark of Mojang Synergies AB. Graphite is not an official Minecraft product, and is not approved by or associated with Mojang or Microsoft.

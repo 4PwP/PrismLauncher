@@ -89,6 +89,12 @@ ResourcePage::ResourcePage(ResourceDownloadDialog* parent,
 {
     m_ui->setupUi(this);
 
+    m_ui->packDescription->setPlaceholderText(tr("Pick something from the list to read more about it."));
+    // The list only has to show names, the description is what needs space. The filters are first.
+    m_ui->splitter->setStretchFactor(0, 0);
+    m_ui->splitter->setStretchFactor(1, 2);
+    m_ui->splitter->setStretchFactor(2, 3);
+
     m_ui->versionSelectionBox->view()->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     m_ui->versionSelectionBox->view()->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
 
@@ -143,7 +149,7 @@ void ResourcePage::openedImpl()
 
     //: String in the search bar of the mod downloading dialog
     m_ui->searchEdit->setPlaceholderText(tr("Search for %1...").arg(resourcesString()));
-    m_ui->resourceSelectionButton->setText(tr("Select %1 for download").arg(resourceString()));
+    m_ui->resourceSelectionButton->setText(tr("Select for Download"));
 
     auto currentPack = getCurrentPack();
     bool hasSelectedPack = currentPack && currentPack->versionsLoaded;
@@ -228,29 +234,19 @@ void ResourcePage::updateUi(const QModelIndex& index)
 
     auto currentPack = getCurrentPack();
     if (!currentPack) {
-        m_ui->packDescription->setHtml({});
+        m_ui->packDescription->clear();
         m_ui->packDescription->flush();
         return;
     }
     QString text = "";
     QString name = currentPack->name;
 
-    if (currentPack->websiteUrl.isEmpty()) {
-        text = name;
-    } else {
-        text = "<a href=\"" + currentPack->websiteUrl + "\">" + name + "</a>";
-    }
+    text = "<b>" + name + "</b>";
 
     if (!currentPack->authors.empty()) {
-        auto authorToStr = [](ModPlatform::ModpackAuthor& author) -> QString {
-            if (author.url.isEmpty()) {
-                return author.name;
-            }
-            return QString("<a href=\"%1\">%2</a>").arg(author.url, author.name);
-        };
         QStringList authorStrs;
         for (auto& author : currentPack->authors) {
-            authorStrs.push_back(authorToStr(author));
+            authorStrs.push_back(author.name);
         }
         text += "<br>" + tr(" by ") + authorStrs.join(", ");
     }
@@ -272,28 +268,18 @@ void ResourcePage::updateUi(const QModelIndex& index)
             }
             text += donates.join(", ");
         }
-
-        if (!currentPack->extraData.issuesUrl.isEmpty() || !currentPack->extraData.sourceUrl.isEmpty() ||
-            !currentPack->extraData.wikiUrl.isEmpty() || !currentPack->extraData.discordUrl.isEmpty()) {
-            text += "<br><br>" + tr("External links:") + "<br>";
-        }
-
-        if (!currentPack->extraData.issuesUrl.isEmpty()) {
-            text += "- " + tr("Issues: <a href=%1>%1</a>").arg(currentPack->extraData.issuesUrl) + "<br>";
-        }
-        if (!currentPack->extraData.wikiUrl.isEmpty()) {
-            text += "- " + tr("Wiki: <a href=%1>%1</a>").arg(currentPack->extraData.wikiUrl) + "<br>";
-        }
-        if (!currentPack->extraData.sourceUrl.isEmpty()) {
-            text += "- " + tr("Source code: <a href=%1>%1</a>").arg(currentPack->extraData.sourceUrl) + "<br>";
-        }
-        if (!currentPack->extraData.discordUrl.isEmpty()) {
-            text += "- " + tr("Discord: <a href=%1>%1</a>").arg(currentPack->extraData.discordUrl) + "<br>";
-        }
     }
 
     text += "<hr>";
 
+    QList<QPair<QString, QString>> links{ { tr("Website"), currentPack->websiteUrl } };
+    if (currentPack->extraDataLoaded) {
+        links.append({ tr("Wiki"), currentPack->extraData.wikiUrl });
+        links.append({ tr("Issues"), currentPack->extraData.issuesUrl });
+        links.append({ tr("Source"), currentPack->extraData.sourceUrl });
+        links.append({ tr("Discord"), currentPack->extraData.discordUrl });
+    }
+    m_ui->packDescription->setLinks(links);
     m_ui->packDescription->setHtml(StringUtils::htmlListPatch(
         text + (currentPack->extraData.body.isEmpty() ? currentPack->description : markdownToHTML(currentPack->extraData.body))));
     m_ui->packDescription->flush();
@@ -308,7 +294,10 @@ void ResourcePage::updateSelectionButton()
 {
     if (!isOpened || m_selectedVersionIndex < 0) {
         m_ui->resourceSelectionButton->setEnabled(false);
-        m_ui->resourceSelectionButton->setText(tr("Cannot select invalid version :("));
+        const auto pack = m_model != nullptr ? getCurrentPack() : nullptr;
+        m_ui->resourceSelectionButton->setText(pack == nullptr       ? tr("Select for Download")
+                                               : pack->versionsLoaded ? tr("No Compatible Version")
+                                                                      : tr("Loading Versions..."));
         return;
     }
 
@@ -316,17 +305,17 @@ void ResourcePage::updateSelectionButton()
     if (auto currentPack = getCurrentPack(); currentPack) {
         if (currentPack->versionsLoaded && currentPack->versions.empty()) {
             m_ui->resourceSelectionButton->setEnabled(false);
-            m_ui->resourceSelectionButton->setText(tr("Cannot select invalid version :("));
+            m_ui->resourceSelectionButton->setText(tr("No Compatible Version"));
             qWarning() << tr("No version available for the selected pack");
         } else if (!currentPack->isVersionSelected(m_selectedVersionIndex)) {
-            m_ui->resourceSelectionButton->setText(tr("Select %1 for download").arg(resourceString()));
+            m_ui->resourceSelectionButton->setText(tr("Select for Download"));
         } else {
-            m_ui->resourceSelectionButton->setText(tr("Deselect %1 for download").arg(resourceString()));
+            m_ui->resourceSelectionButton->setText(tr("Remove from Selection"));
         }
     } else {
         qWarning() << "Tried to update the selected button but there is not a pack selected";
         m_ui->resourceSelectionButton->setEnabled(false);
-        m_ui->resourceSelectionButton->setText(tr("Cannot select invalid version :("));
+        m_ui->resourceSelectionButton->setText(tr("No Compatible Version"));
     }
 }
 
@@ -422,7 +411,7 @@ void ResourcePage::versionListUpdated(const QModelIndex& index)
         }
         if (m_ui->versionSelectionBox->count() == 0) {
             m_ui->versionSelectionBox->addItem(tr("No valid version found."), QVariant(-1));
-            m_ui->resourceSelectionButton->setText(tr("Cannot select invalid version :("));
+            m_ui->resourceSelectionButton->setText(tr("No Compatible Version"));
         }
 
         m_selectedVersionIndex = m_ui->versionSelectionBox->currentData().toInt();
@@ -651,7 +640,7 @@ void ResourcePage::openProject(const QVariant& projectID)
     });
 
     connect(cancelBtn, &QPushButton::clicked, m_parentDialog, &ResourceDownloadDialog::reject);
-    m_ui->gridLayout_4->addWidget(buttonBox, 1, 2);
+    m_ui->versionLayout->addWidget(buttonBox);
 
     connect(m_ui->versionSelectionBox, &QComboBox::currentIndexChanged, this,
             [this, okBtn](int index) { okBtn->setEnabled(m_ui->versionSelectionBox->itemData(index).toInt() >= 0); });

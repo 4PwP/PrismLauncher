@@ -44,6 +44,43 @@
             "environment": {
                 "DEBUG_ADDRESS_SANITIZER": "1"
             }
+        },
+        {
+            "name": "fast",
+            "displayName": "Fast",
+            "description": "Quickest way to a usable launcher, with the libraries of the system",
+            "binaryDir": "build/fast",
+            "installDir": "install",
+            "generator": "Ninja",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "BUILD_TESTING": "OFF",
+                "Launcher_UNITY_BUILD": "ON"
+            }
+        },
+        {
+            "name": "fast-clang",
+            "displayName": "Fast (Clang)",
+            "description": "Like fast, but with Clang, which needs about a third less time than GCC",
+            "inherits": [
+                "fast"
+            ],
+            "binaryDir": "build/fast-clang",
+            "cacheVariables": {
+                "CMAKE_C_COMPILER": "clang",
+                "CMAKE_CXX_COMPILER": "clang++"
+            }
+        },
+        {
+            "name": "dev",
+            "displayName": "Development",
+            "description": "For working on the launcher: unoptimized, only what changed is compiled again",
+            "binaryDir": "build/dev",
+            "generator": "Ninja",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "Launcher_UNITY_BUILD": "OFF"
+            }
         }
     ],
     "buildPresets": [
@@ -61,6 +98,21 @@
             "name": "asan-tidy",
             "displayName": "ASan+clang-tidy",
             "configurePreset": "asan-tidy"
+        },
+        {
+            "name": "fast",
+            "displayName": "Fast",
+            "configurePreset": "fast"
+        },
+        {
+            "name": "fast-clang",
+            "displayName": "Fast (Clang)",
+            "configurePreset": "fast-clang"
+        },
+        {
+            "name": "dev",
+            "displayName": "Development",
+            "configurePreset": "dev"
         }
     ],
     "testPresets": [
@@ -87,6 +139,14 @@
                 "exclude": {
                     "name": "^example64|example$"
                 }
+            }
+        },
+        {
+            "name": "dev",
+            "displayName": "Development",
+            "configurePreset": "dev",
+            "output": {
+                "outputOnFailure": true
             }
         }
     ]

@@ -65,9 +65,9 @@ class ModFilterWidget : public QTabWidget {
         std::vector<ModPlatform::IndexedVersionType> releases;
         QSet<ModLoaderType> loaders;
         ModPlatform::SideType side;
-        bool hideInstalled;
+        bool hideInstalled{};
         QStringList categoryIds;
-        bool openSource;
+        bool openSource{};
         std::vector<ModPlatform::DisclosureType> excludeDisclosureTypes;
 
         bool operator==(const Filter& other) const

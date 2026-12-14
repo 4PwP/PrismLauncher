@@ -24,6 +24,7 @@
 #include "Application.h"
 
 #include "FileSystem.h"
+#include "InstanceList.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
 #include "minecraft/mod/ResourceFolderModel.h"
@@ -73,24 +74,12 @@ ResourceDownloadTask::ResourceDownloadTask(ModPlatform::IndexedPack::Ptr pack,
         m_pack_version.downloadUrl, m_pack_model->dir().absoluteFilePath(getFilename()), Net::Request::Option::NoOptions,
         createModrinthMeta(m_pack_model->instance(), std::move(downloadReason), std::move(dependentOn)));
     if (!m_pack_version.hashType.isEmpty() && !m_pack_version.hash.isEmpty()) {
-        switch (Hashing::algorithmFromString(m_pack_version.hashType)) {
-            case Hashing::Algorithm::Md4:
-                action->addValidator(new Net::ChecksumValidator(QCryptographicHash::Algorithm::Md4, m_pack_version.hash));
-                break;
-            case Hashing::Algorithm::Md5:
-                action->addValidator(new Net::ChecksumValidator(QCryptographicHash::Algorithm::Md5, m_pack_version.hash));
-                break;
-            case Hashing::Algorithm::Sha1:
-                action->addValidator(new Net::ChecksumValidator(QCryptographicHash::Algorithm::Sha1, m_pack_version.hash));
-                break;
-            case Hashing::Algorithm::Sha256:
-                action->addValidator(new Net::ChecksumValidator(QCryptographicHash::Algorithm::Sha256, m_pack_version.hash));
-                break;
-            case Hashing::Algorithm::Sha512:
-                action->addValidator(new Net::ChecksumValidator(QCryptographicHash::Algorithm::Sha512, m_pack_version.hash));
-                break;
-            default:
-                break;
+        if (const auto algorithm = Hashing::cryptographicAlgorithm(m_pack_version.hashType)) {
+            action->addValidator(new Net::ChecksumValidator(*algorithm, m_pack_version.hash));
+            const QString target = m_pack_model->dir().absoluteFilePath(getFilename());
+            action->setLocalSource(target, [target, algorithm, hash = QByteArray::fromHex(m_pack_version.hash.toLatin1())] {
+                return APPLICATION->instances()->findSameFile(target, *algorithm, hash);
+            });
         }
     }
     m_filesNetJob->addNetAction(action);

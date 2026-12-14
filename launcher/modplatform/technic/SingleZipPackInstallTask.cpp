@@ -32,7 +32,7 @@ Technic::SingleZipPackInstallTask::SingleZipPackInstallTask(QUrl sourceUrl, QStr
 
 bool Technic::SingleZipPackInstallTask::abort()
 {
-    if (m_abortable) {
+    if (m_abortable && m_filesNetJob) {
         return m_filesNetJob->abort();
     }
     return false;
@@ -53,6 +53,11 @@ void Technic::SingleZipPackInstallTask::executeTask()
     connect(job, &NetJob::progress, this, &Technic::SingleZipPackInstallTask::downloadProgressChanged);
     connect(job, &NetJob::stepProgress, this, &Technic::SingleZipPackInstallTask::propagateStepProgress);
     connect(job, &NetJob::failed, this, &Technic::SingleZipPackInstallTask::downloadFailed);
+    connect(job, &NetJob::aborted, this, [this] {
+        m_abortable = false;
+        emitAborted();
+    });
+    m_abortable = true;
     m_filesNetJob->start();
 }
 

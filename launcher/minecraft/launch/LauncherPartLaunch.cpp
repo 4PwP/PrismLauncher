@@ -171,7 +171,7 @@ void LauncherPartLaunch::on_state(LoggedProcess::State state)
         case LoggedProcess::Aborted:
         case LoggedProcess::Crashed: {
             m_parent->setPid(-1);
-            m_parent->instance()->setMinecraftRunning(false);
+            setPlaying(false);
             emitFailed("Game crashed.");
             return;
         }
@@ -182,7 +182,7 @@ void LauncherPartLaunch::on_state(LoggedProcess::State state)
             }
 
             m_parent->setPid(-1);
-            m_parent->instance()->setMinecraftRunning(false);
+            setPlaying(false);
             // if the exit code wasn't 0, report this as a crash
             auto exitCode = m_process.exitCode();
             if (exitCode != 0) {
@@ -214,10 +214,19 @@ void LauncherPartLaunch::setWorkingDirectory(const QString& wd)
     m_process.setWorkingDirectory(wd);
 }
 
+void LauncherPartLaunch::setPlaying(bool playing)
+{
+    // It may stop without ever having started
+    if (m_playing != playing) {
+        m_playing = playing;
+        m_parent->instance()->setMinecraftRunning(playing);
+    }
+}
+
 void LauncherPartLaunch::proceed()
 {
     if (mayProceed) {
-        m_parent->instance()->setMinecraftRunning(true);
+        setPlaying(true);
         QString launchString("launch\n");
         m_process.write(launchString.toUtf8());
         mayProceed = false;

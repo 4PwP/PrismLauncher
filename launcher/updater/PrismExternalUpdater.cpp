@@ -25,6 +25,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QMessageBox>
+#include <QPointer>
 #include <QProcess>
 #include <QProgressDialog>
 #include <QSettings>
@@ -49,7 +50,7 @@ class PrismExternalUpdater::Private {
     QDateTime lastCheck;
     std::unique_ptr<QSettings> settings;
 
-    QWidget* parent{};
+    QPointer<QWidget> parent;
 };
 
 PrismExternalUpdater::PrismExternalUpdater(QWidget* parent, const QString& appDir, const QString& dataDir)

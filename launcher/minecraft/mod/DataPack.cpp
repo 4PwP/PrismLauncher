@@ -31,7 +31,7 @@
 
 // Values taken from:
 // https://minecraft.wiki/w/Pack_format#List_of_data_pack_formats
-static const QMap<std::pair<int, int>, std::pair<Version, Version>> s_pack_format_versions = {
+static const QMap<std::pair<int, int>, std::pair<Version, Version>> s_dataPackFormatVersions = {
     { { 4, 0 }, { Version("1.13"), Version("1.14.4") } },
     { { 5, 0 }, { Version("1.15"), Version("1.16.1") } },
     { { 6, 0 }, { Version("1.16.2"), Version("1.16.5") } },
@@ -220,7 +220,7 @@ bool DataPack::valid() const
 
 QMap<std::pair<int, int>, std::pair<Version, Version>> DataPack::mappings() const
 {
-    return s_pack_format_versions;
+    return s_dataPackFormatVersions;
 }
 
 QString DataPack::packFormatStr() const

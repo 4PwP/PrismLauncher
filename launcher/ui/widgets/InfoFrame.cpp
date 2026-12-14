@@ -42,6 +42,7 @@
 #include <QToolTip>
 
 #include "InfoFrame.h"
+#include "LinkButtons.h"
 #include "ui_InfoFrame.h"
 
 #include "ui/dialogs/CustomMessageBox.h"
@@ -58,6 +59,12 @@ void setupLinkToolTip(QLabel* label)
 InfoFrame::InfoFrame(QWidget* parent) : QFrame(parent), ui(new Ui::InfoFrame)
 {
     ui->setupUi(this);
+    m_links = new LinkButtons(this);
+    // Next to the text, where they stay visible while it scrolls
+    layout()->addWidget(m_links);
+    m_links->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+    ui->horizontalLayout->setStretchFactor(ui->scrollArea, 1);
+    layout()->setAlignment(m_links, Qt::AlignVCenter);
     ui->descriptionLabel->setHidden(true);
     ui->nameLabel->setHidden(true);
     ui->licenseLabel->setHidden(true);
@@ -86,11 +93,7 @@ void InfoFrame::updateWithMod(Mod& m)
     else
         name = renderColorCodes(m.name());
 
-    if (link.isEmpty())
-        text = name;
-    else {
-        text = "<a href=\"" + QUrl(link).toEncoded() + "\">" + name + "</a>";
-    }
+    text = "<b>" + name + "</b>";
     if (!m.authors().isEmpty())
         text += " by " + m.authors().join(", ");
 
@@ -113,7 +116,7 @@ void InfoFrame::updateWithMod(Mod& m)
     auto licenses = m.licenses();
     QString licenseText = "";
     if (!licenses.empty()) {
-        for (auto l : licenses) {
+        for (const auto& l : licenses) {
             if (!licenseText.isEmpty()) {
                 licenseText += "\n";  // add newline between licenses
             }
@@ -137,12 +140,7 @@ void InfoFrame::updateWithMod(Mod& m)
         setLicense();
     }
 
-    QString issueTracker = "";
-    if (!m.issueTracker().isEmpty()) {
-        issueTracker += tr("Report issues to: ");
-        issueTracker += "<a href=\"" + m.issueTracker() + "\">" + m.issueTracker() + "</a>";
-    }
-    setIssueTracker(issueTracker);
+    m_links->setLinks({ { tr("Website"), link }, { tr("Issues"), m.issueTracker() } });
 }
 
 void InfoFrame::updateWithResource(const Resource& resource)
@@ -150,10 +148,8 @@ void InfoFrame::updateWithResource(const Resource& resource)
     const QString homepage = resource.homepage();
     auto name = renderColorCodes(resource.name());
 
-    if (!homepage.isEmpty())
-        setName("<a href=\"" + homepage + "\">" + name + "</a>");
-    else
-        setName(name);
+    setName("<b>" + name + "</b>");
+    m_links->setLinks({ { tr("Website"), homepage } });
 
     setImage();
 }
@@ -220,12 +216,8 @@ void InfoFrame::updateWithDataPack(DataPack& data_pack)
 {
     QString name = renderColorCodes(data_pack.name());
 
-    const QString homepage = data_pack.homepage();
-    if (!homepage.isEmpty()) {
-        name = "<a href=\"" + homepage + "\">" + name + "</a>";
-    }
-
-    setName(name);
+    setName("<b>" + name + "</b>");
+    m_links->setLinks({ { tr("Website"), data_pack.homepage() } });
     setDescription(renderColorCodes(data_pack.description()));
 
     const auto pixmap = data_pack.icon({ 64, 64 });
@@ -241,12 +233,8 @@ void InfoFrame::updateWithTexturePack(TexturePack& texture_pack)
 {
     QString name = renderColorCodes(texture_pack.name());
 
-    const QString homepage = texture_pack.homepage();
-    if (!homepage.isEmpty()) {
-        name = "<a href=\"" + homepage + "\">" + name + "</a>";
-    }
-
-    setName(name);
+    setName("<b>" + name + "</b>");
+    m_links->setLinks({ { tr("Website"), texture_pack.homepage() } });
     setDescription(renderColorCodes(texture_pack.description()));
 
     const auto pixmap = texture_pack.icon({ 64, 64 });
@@ -260,6 +248,7 @@ void InfoFrame::updateWithTexturePack(TexturePack& texture_pack)
 
 void InfoFrame::clear()
 {
+    m_links->setLinks({});
     setName();
     setDescription();
     setImage();

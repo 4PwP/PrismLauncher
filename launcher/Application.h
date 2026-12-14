@@ -71,7 +71,6 @@ class BaseDetachedToolFactory;
 class TranslationsModel;
 class ITheme;
 class ThemeManager;
-class IconTheme;
 class BaseInstance;
 class MinecraftInstance;
 
@@ -201,6 +200,8 @@ class Application : public QApplication {
     void globalSettingsAboutToOpen();
     void globalSettingsApplied();
     int currentCatChanged(int index);
+    /// Something about the layout of the main window has been changed in the settings
+    void layoutChanged();
 
     void oauthReplyRecieved(QVariantMap);
 
@@ -209,6 +210,10 @@ class Application : public QApplication {
 #endif
 
    public slots:
+    /// Starts one more copy of an instance that is running already
+    bool launchAnother(MinecraftInstance* instance,
+                       std::shared_ptr<MinecraftTarget> targetToJoin = nullptr,
+                       MinecraftAccountPtr accountToUse = nullptr);
     bool launch(MinecraftInstance* instance,
                 LaunchMode mode = LaunchMode::Normal,
                 std::shared_ptr<MinecraftTarget> targetToJoin = nullptr,
@@ -223,6 +228,9 @@ class Application : public QApplication {
     void controllerFinished();
 
    private:
+    /// Offers to take over the data of Prism Launcher, which this is based on
+    /// @return whether there was any, no matter what the user decided
+    bool importPrismData(const QString& currentData);
     static bool handleDataMigration(const QString& currentData, const QString& oldData, const QString& name, const QString& configFile);
     bool createSetupWizard();
     void performMainStartupAction();
@@ -231,6 +239,11 @@ class Application : public QApplication {
     void showFatalErrorMessage(const QString& title, const QString& content);
 
    private:
+    void startLaunch(MinecraftInstance* instance,
+                     LaunchMode mode,
+                     std::shared_ptr<MinecraftTarget> targetToJoin,
+                     MinecraftAccountPtr accountToUse,
+                     const QString& offlineName);
     void addRunningInstance();
     void subRunningInstance();
     bool shouldExitNow() const;
@@ -260,6 +273,8 @@ class Application : public QApplication {
 
     QString m_rootPath;
     QString m_dataPath;
+    /// Instance folder of another launcher which the user decided to keep using, only set on the first start
+    QString m_importedInstanceDir;
     Status m_status = Application::StartingUp;
     Capabilities m_capabilities;
     bool m_portable = false;

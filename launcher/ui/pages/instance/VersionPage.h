@@ -61,6 +61,7 @@ class VersionPage : public QMainWindow, public BasePage {
     QIcon icon() const override;
     QString id() const override { return "version"; }
     QString helpPage() const override { return "Instance-Version"; }
+    QWidget* footer() override;
     bool shouldDisplay() const override;
     void retranslate() override;
 

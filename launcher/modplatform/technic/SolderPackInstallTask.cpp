@@ -57,7 +57,7 @@ Technic::SolderPackInstallTask::SolderPackInstallTask(QNetworkAccessManager* net
 
 bool Technic::SolderPackInstallTask::abort()
 {
-    if (m_abortable) {
+    if (m_abortable && m_filesNetJob) {
         return m_filesNetJob->abort();
     }
     return false;
@@ -76,6 +76,7 @@ void Technic::SolderPackInstallTask::executeTask()
     connect(job, &NetJob::succeeded, this, [this, response] { fileListSucceeded(response); });
     connect(job, &NetJob::failed, this, &Technic::SolderPackInstallTask::downloadFailed);
     connect(job, &NetJob::aborted, this, &Technic::SolderPackInstallTask::downloadAborted);
+    m_abortable = true;
     m_filesNetJob->start();
 }
 

@@ -279,6 +279,9 @@ void ModrinthCreationTask::createInstance()
         QUrl downloadUrl = file.downloads.dequeue();
         auto dl = Net::ApiRequest::makeFile(downloadUrl, filePath, Net::Request::Option::NoOptions, meta);
         dl->addValidator(new Net::ChecksumValidator(file.hashAlgorithm, file.hash));
+        dl->setLocalSource(filePath, [filePath, algorithm = file.hashAlgorithm, hash = file.hash] {
+            return APPLICATION->instances()->findSameFile(filePath, algorithm, hash);
+        });
         downloadMods->addNetAction(dl);
         if (!file.downloads.empty()) {
             // FIXME: This really needs to be put into a ConcurrentTask of

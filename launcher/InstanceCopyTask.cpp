@@ -37,6 +37,8 @@ InstanceCopyTask::InstanceCopyTask(BaseInstance* origInstance, const InstanceCop
 void InstanceCopyTask::executeTask()
 {
     setStatus(tr("Copying instance %1").arg(m_origInstance->name()));
+    setAbortable(true);
+    m_matcher = [this, matcher = std::move(m_matcher)](const QString& path) { return m_cancelled || (matcher && matcher(path)); };
 
     m_copyFuture = QtConcurrent::run(QThreadPool::globalInstance(), [this] {
         if (m_useClone) {
@@ -63,6 +65,7 @@ void InstanceCopyTask::executeTask()
 
                 savesCopy = std::make_unique<FS::copy>(FS::PathCombine(m_origInstance->gameRoot(), "saves"),
                                                        FS::PathCombine(staging_mc_dir, "saves"));
+                savesCopy->matcher([this](const QString&) { return m_cancelled.load(); });
                 (*savesCopy)(true);
                 setProgress(0, savesCopy->totalCopied());
                 connect(savesCopy.get(), &FS::copy::fileCopied, this,
@@ -115,12 +118,15 @@ void InstanceCopyTask::executeTask()
         return folderCopy();
     });
     connect(&m_copyFutureWatcher, &QFutureWatcher<bool>::finished, this, &InstanceCopyTask::copyFinished);
-    connect(&m_copyFutureWatcher, &QFutureWatcher<bool>::canceled, this, &InstanceCopyTask::copyAborted);
     m_copyFutureWatcher.setFuture(m_copyFuture);
 }
 
 void InstanceCopyTask::copyFinished()
 {
+    if (m_cancelled) {
+        emitAborted();
+        return;
+    }
     auto successful = m_copyFuture.result();
     if (!successful) {
         emitFailed(tr("Instance folder copy failed."));
@@ -170,18 +176,12 @@ void InstanceCopyTask::copyFinished()
     emitSucceeded();
 }
 
-void InstanceCopyTask::copyAborted()
-{
-    emitFailed(tr("Instance folder copy has been aborted."));
-}
-
 bool InstanceCopyTask::abort()
 {
     if (m_copyFutureWatcher.isRunning()) {
-        m_copyFutureWatcher.cancel();
-        // NOTE: Here we don't do `emitAborted()` because it will be done when `m_copyFutureWatcher` actually cancels, which may not occur
-        // immediately.
+        // Skips the remaining files, copyFinished() does the rest
+        m_cancelled = true;
         return true;
     }
-    return false;
+    return InstanceTask::abort();
 }

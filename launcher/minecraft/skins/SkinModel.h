@@ -54,6 +54,6 @@ class SkinModel {
     QImage m_texture;
     QImage m_preview;
     QString m_capeId;
-    Model m_model;
+    Model m_model{};
     QString m_url;
 };

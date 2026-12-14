@@ -66,7 +66,7 @@ std::tuple<int, int> map_int_zero_max(T current, T range_max, T range_min)
 ProgressDialog::ProgressDialog(QWidget* parent) : QDialog(parent), ui(new Ui::ProgressDialog)
 {
     ui->setupUi(this);
-    ui->taskProgressScrollArea->setHidden(true);
+    ui->taskProgressContainer->setHidden(true);
     this->setWindowFlags(this->windowFlags() & ~Qt::WindowContextHelpButtonHint);
     setAttribute(Qt::WidgetAttribute::WA_QuitOnClose, true);
     changeProgress(0, 100);
@@ -95,13 +95,28 @@ void ProgressDialog::showSkipButton(const QString& label)
 void ProgressDialog::on_skipButton_clicked(bool checked)
 {
     Q_UNUSED(checked);
-    if (ui->skipButton->isEnabled())  // prevent other triggers from aborting
-        m_task->abort();
+    requestAbort();
+}
+
+void ProgressDialog::requestAbort()
+{
+    if (m_task == nullptr || !m_task->isRunning()) {
+        return;
+    }
+    if (!m_abortTimer.isActive()) {
+        // Some steps can't be interrupted. Try again until it gets to one where that's possible
+        connect(&m_abortTimer, &QTimer::timeout, this, &ProgressDialog::requestAbort, Qt::UniqueConnection);
+        m_abortTimer.start(200);
+        ui->skipButton->setText(tr("Stopping..."));
+        ui->skipButton->setEnabled(false);
+    }
+    m_task->abort();
+    Task::stopWaiting();
 }
 
 ProgressDialog::~ProgressDialog()
 {
-    for (auto conn : this->m_taskConnections) {
+    for (const auto& conn : this->m_taskConnections) {
         disconnect(conn);
     }
     delete ui;
@@ -109,34 +124,49 @@ ProgressDialog::~ProgressDialog()
 
 void ProgressDialog::updateSize(bool recenterParent)
 {
-    QSize lastSize = this->size();
-    QPoint lastPos = this->pos();
-    int minHeight = ui->globalStatusDetailsLabel->minimumSize().height() + (ui->verticalLayout->spacing() * 2);
-    minHeight += ui->globalProgressBar->minimumSize().height() + ui->verticalLayout->spacing();
-    if (!ui->taskProgressScrollArea->isHidden())
-        minHeight += ui->taskProgressScrollArea->minimumSizeHint().height() + ui->verticalLayout->spacing();
-    if (ui->skipButton->isVisible())
-        minHeight += ui->skipButton->height() + ui->verticalLayout->spacing();
-    minHeight = std::max(minHeight, 60);
-    QSize minSize = QSize(480, minHeight);
+    constexpr int width = 520;
+    auto* layout = this->layout();
+    layout->activate();
+    const int wanted = layout->hasHeightForWidth() ? layout->totalHeightForWidth(width) : layout->totalSizeHint().height();
+    // Shrinking whenever something is done would make it jump around all the time
+    const QSize newSize(width, std::max({ wanted, minimumHeight(), 60 }));
+    const QSize lastSize = size();
+    const QPoint lastPos = pos();
+    if (newSize != minimumSize()) {
+        setFixedSize(newSize);
+    } else if (!recenterParent) {
+        return;
+    }
 
-    setMinimumSize(minSize);
-    adjustSize();
-
-    QSize newSize = this->size();
-    // if the current window is a different size
-    auto parent = this->parentWidget();
-    if (recenterParent && parent) {
-        auto newX = std::max(0, parent->x() + ((parent->width() - newSize.width()) / 2));
-        auto newY = std::max(0, parent->y() + ((parent->height() - newSize.height()) / 2));
-        this->move(newX, newY);
+    const auto* parent = parentWidget();
+    if (recenterParent && parent != nullptr) {
+        move(std::max(0, parent->x() + ((parent->width() - newSize.width()) / 2)),
+             std::max(0, parent->y() + ((parent->height() - newSize.height()) / 2)));
     } else if (lastSize != newSize) {
         // center on old position after resize
-        QSize sizeDiff = lastSize - newSize;  // last size was smaller, the results should be negative
-        auto newX = std::max(0, lastPos.x() + (sizeDiff.width() / 2));
-        auto newY = std::max(0, lastPos.y() + (sizeDiff.height() / 2));
-        this->move(newX, newY);
+        move(std::max(0, lastPos.x() + ((lastSize.width() - newSize.width()) / 2)),
+             std::max(0, lastPos.y() + ((lastSize.height() - newSize.height()) / 2)));
     }
+}
+
+bool ProgressDialog::event(QEvent* event)
+{
+    const bool handled = QDialog::event(event);
+    // The title bar needs some space as well, and is added right before it gets shown
+    if (event->type() == QEvent::ContentsRectChange) {
+        updateSize();
+    }
+    return handled;
+}
+
+void ProgressDialog::updateVisibleSteps()
+{
+    // Everything else waits for its turn instead of needing a scroll bar
+    constexpr int maximum = 4;
+    for (int i = 0; i < ui->taskProgressLayout->count(); ++i) {
+        ui->taskProgressLayout->itemAt(i)->widget()->setVisible(i < maximum);
+    }
+    updateSize();
 }
 
 int ProgressDialog::execWithTask(Task* task)
@@ -162,11 +192,16 @@ int ProgressDialog::execWithTask(Task* task)
     this->m_taskConnections.push_back(connect(task, &Task::stepProgress, this, &ProgressDialog::changeStepProgress));
     this->m_taskConnections.push_back(connect(task, &Task::progress, this, &ProgressDialog::changeProgress));
     this->m_taskConnections.push_back(connect(task, &Task::aborted, this, &ProgressDialog::hide));
-    this->m_taskConnections.push_back(connect(task, &Task::abortStatusChanged, ui->skipButton, &QPushButton::setEnabled));
-    this->m_taskConnections.push_back(connect(task, &Task::abortButtonTextChanged, ui->skipButton, &QPushButton::setText));
+    this->m_taskConnections.push_back(connect(task, &Task::abortStatusChanged, this,
+                                                 [this](bool abortable) { ui->skipButton->setEnabled(abortable && !m_abortTimer.isActive()); }));
+    this->m_taskConnections.push_back(connect(task, &Task::abortButtonTextChanged, this, [this](const QString& text) {
+        if (!m_abortTimer.isActive()) {
+            ui->skipButton->setText(text);
+        }
+    }));
 
     m_is_multi_step = task->isMultiStep();
-    ui->taskProgressScrollArea->setHidden(!m_is_multi_step);
+    ui->taskProgressContainer->setHidden(!m_is_multi_step);
     updateSize();
 
     // It's a good idea to start the task after we entered the dialog's event loop :^)
@@ -177,7 +212,9 @@ int ProgressDialog::execWithTask(Task* task)
         changeProgress(task->getProgress(), task->getTotalProgress());
     }
 
-    return QDialog::exec();
+    const int code = QDialog::exec();
+    m_abortTimer.stop();
+    return code;
 }
 
 // TODO: only provide the unique_ptr overloads
@@ -214,12 +251,14 @@ void ProgressDialog::onTaskStarted() {}
 
 void ProgressDialog::onTaskFailed([[maybe_unused]] QString failure)
 {
+    m_abortTimer.stop();
     reject();
     hide();
 }
 
 void ProgressDialog::onTaskSucceeded()
 {
+    m_abortTimer.stop();
     accept();
     hide();
 }
@@ -228,8 +267,8 @@ void ProgressDialog::changeStatus([[maybe_unused]] const QString& status)
 {
     ui->globalStatusLabel->setText(m_task->getStatus());
     ui->globalStatusLabel->adjustSize();
-    ui->globalStatusDetailsLabel->setText(m_task->getDetails());
-    ui->globalStatusDetailsLabel->adjustSize();
+    ui->mutedLabel->setText(SubTaskProgressBar::singleLine(m_task->getDetails()));
+    ui->mutedLabel->adjustSize();
 
     updateSize();
 }
@@ -239,13 +278,23 @@ void ProgressDialog::addTaskProgress(const TaskStepProgress& progress)
     SubTaskProgressBar* task_bar = new SubTaskProgressBar(this);
     taskProgress.insert(progress.uid, task_bar);
     ui->taskProgressLayout->addWidget(task_bar);
+    updateVisibleSteps();
 }
 
 void ProgressDialog::changeStepProgress(const TaskStepProgress& task_progress)
 {
     m_is_multi_step = true;
-    if (ui->taskProgressScrollArea->isHidden()) {
-        ui->taskProgressScrollArea->setHidden(false);
+    if (task_progress.isDone()) {
+        if (auto* finished = taskProgress.take(task_progress.uid)) {
+            ui->taskProgressLayout->removeWidget(finished);
+            finished->hide();
+            finished->deleteLater();
+            updateVisibleSteps();
+        }
+        return;
+    }
+    if (ui->taskProgressContainer->isHidden()) {
+        ui->taskProgressContainer->setHidden(false);
         updateSize();
     }
 
@@ -263,13 +312,12 @@ void ProgressDialog::changeStepProgress(const TaskStepProgress& task_progress)
     task_bar->setValue(mapped_current);
     task_bar->setStatus(task_progress.status);
     task_bar->setDetails(task_progress.details);
-    task_bar->setVisible(!task_progress.isDone());
 }
 
 void ProgressDialog::changeProgress(qint64 current, qint64 total)
 {
-    ui->globalProgressBar->setMaximum(total);
-    ui->globalProgressBar->setValue(current);
+    ui->thinProgressBar->setMaximum(total);
+    ui->thinProgressBar->setValue(current);
 }
 
 void ProgressDialog::keyPressEvent(QKeyEvent* e)
@@ -292,7 +340,9 @@ void ProgressDialog::keyPressEvent(QKeyEvent* e)
 void ProgressDialog::closeEvent(QCloseEvent* e)
 {
     if (m_task && m_task->isRunning()) {
+        // Closes by itself once it stopped
         e->ignore();
+        requestAbort();
     } else {
         QDialog::closeEvent(e);
     }

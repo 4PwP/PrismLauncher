@@ -65,7 +65,7 @@ Q_DECLARE_METATYPE(MinecraftAccountPtr)
 struct AccountProfile {
     QString id;
     QString name;
-    bool legacy;
+    bool legacy{};
 };
 
 /**

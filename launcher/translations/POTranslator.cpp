@@ -5,7 +5,7 @@
 
 struct POEntry {
     QString text;
-    bool fuzzy;
+    bool fuzzy{};
 };
 
 struct POTranslatorPrivate {

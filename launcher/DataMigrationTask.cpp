@@ -14,7 +14,8 @@
 DataMigrationTask::DataMigrationTask(const QString& sourcePath, const QString& targetPath, Filter pathMatcher)
     : Task(), m_sourcePath(sourcePath), m_targetPath(targetPath), m_pathMatcher(pathMatcher), m_copy(sourcePath, targetPath)
 {
-    m_copy.matcher(m_pathMatcher).whitelist(true);
+    // Overwriting allows to try again after a previous attempt was interrupted
+    m_copy.matcher(m_pathMatcher).whitelist(true).overwrite(true);
 }
 
 void DataMigrationTask::executeTask()

@@ -58,33 +58,6 @@
    <addaction name="actionCAT"/>
    <addaction name="actionAccountsButton"/>
   </widget>
-  <widget class="QToolBar" name="newsToolBar">
-   <property name="windowTitle">
-    <string>News Toolbar</string>
-   </property>
-   <property name="allowedAreas">
-    <set>Qt::ToolBarArea::BottomToolBarArea|Qt::ToolBarArea::TopToolBarArea</set>
-   </property>
-   <property name="iconSize">
-    <size>
-     <width>16</width>
-     <height>16</height>
-    </size>
-   </property>
-   <property name="toolButtonStyle">
-    <enum>Qt::ToolButtonStyle::ToolButtonTextBesideIcon</enum>
-   </property>
-   <property name="floatable">
-    <bool>false</bool>
-   </property>
-   <attribute name="toolBarArea">
-    <enum>BottomToolBarArea</enum>
-   </attribute>
-   <attribute name="toolBarBreak">
-    <bool>false</bool>
-   </attribute>
-   <addaction name="actionMoreNews"/>
-  </widget>
   <widget class="WideBar" name="instanceToolBar">
    <property name="windowTitle">
     <string>Instance Toolbar</string>
@@ -118,8 +91,8 @@
    <addaction name="actionViewSelectedInstFolder"/>
    <addaction name="actionExportInstance"/>
    <addaction name="actionCopyInstance"/>
-   <addaction name="actionDeleteInstance"/>
    <addaction name="actionCreateInstanceShortcut"/>
+   <addaction name="actionDeleteInstance"/>
   </widget>
   <widget class="QMenuBar" name="menuBar">
    <property name="geometry">
@@ -169,9 +142,9 @@
     <property name="toolTipsVisible">
      <bool>true</bool>
     </property>
-    <addaction name="actionChangeTheme"/>
-    <addaction name="separator"/>
     <addaction name="actionCAT"/>
+    <addaction name="actionToggleDarkMode"/>
+    <addaction name="actionToggleLaunchPanel"/>
     <addaction name="actionToggleStatusBar"/>
     <addaction name="actionLockToolbars"/>
     <addaction name="separator"/>
@@ -193,8 +166,6 @@
     <addaction name="actionViewSkinsFolder"/>
     <addaction name="actionViewJavaFolder"/>
     <addaction name="separator"/>
-    <addaction name="actionViewWidgetThemeFolder"/>
-    <addaction name="actionViewIconThemeFolder"/>
     <addaction name="actionViewCatPackFolder"/>
    </widget>
    <widget class="QMenu" name="accountsMenu">
@@ -210,17 +181,10 @@
      <bool>true</bool>
     </property>
     <addaction name="actionClearMetadata"/>
-    <addaction name="actionReportBug"/>
     <addaction name="actionViewLog"/>
     <addaction name="actionAddToPATH"/>
     <addaction name="separator"/>
-    <addaction name="actionMATRIX"/>
-    <addaction name="actionDISCORD"/>
-    <addaction name="actionREDDIT"/>
-    <addaction name="separator"/>
-    <addaction name="actionMoreNews"/>
     <addaction name="actionCheckUpdate"/>
-    <addaction name="actionOpenWiki"/>
     <addaction name="actionAbout"/>
    </widget>
    <addaction name="fileMenu"/>
@@ -230,17 +194,6 @@
    <addaction name="accountsMenu"/>
    <addaction name="helpMenu"/>
   </widget>
-  <action name="actionMoreNews">
-   <property name="icon">
-    <iconset theme="news"/>
-   </property>
-   <property name="text">
-    <string>More News...</string>
-   </property>
-   <property name="toolTip">
-    <string>Open the development blog to read more news about %1.</string>
-   </property>
-  </action>
   <action name="actionCAT">
    <property name="checkable">
     <bool>true</bool>
@@ -253,6 +206,22 @@
    </property>
    <property name="toolTip">
     <string>It's a fluffy kitty :3</string>
+   </property>
+  </action>
+  <action name="actionToggleDarkMode">
+   <property name="text">
+    <string>Switch to dark mode</string>
+   </property>
+   <property name="shortcut">
+    <string>Ctrl+Shift+D</string>
+   </property>
+  </action>
+  <action name="actionToggleLaunchPanel">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="text">
+    <string>Launch Panel</string>
    </property>
   </action>
   <action name="actionToggleStatusBar">
@@ -461,7 +430,7 @@
     <iconset theme="launcher"/>
    </property>
    <property name="text">
-    <string>Prism Launcher (zip)</string>
+    <string>Graphite (zip)</string>
    </property>
   </action>
   <action name="actionExportInstanceMrPack">
@@ -593,55 +562,6 @@
     <string>Open the logs folder in a file browser.</string>
    </property>
   </action>
-  <action name="actionChangeTheme">
-   <property name="text">
-    <string>Themes</string>
-   </property>
-  </action>
-  <action name="actionReportBug">
-   <property name="icon">
-    <iconset theme="bug"/>
-   </property>
-   <property name="text">
-    <string>Report a Bug or Suggest a Feature</string>
-   </property>
-   <property name="toolTip">
-    <string>Open the bug tracker to report a bug with %1.</string>
-   </property>
-  </action>
-  <action name="actionDISCORD">
-   <property name="icon">
-    <iconset theme="discord"/>
-   </property>
-   <property name="text">
-    <string>&amp;Discord Guild</string>
-   </property>
-   <property name="toolTip">
-    <string>Open %1 Discord guild.</string>
-   </property>
-  </action>
-  <action name="actionMATRIX">
-   <property name="icon">
-    <iconset theme="matrix"/>
-   </property>
-   <property name="text">
-    <string>&amp;Matrix Space</string>
-   </property>
-   <property name="toolTip">
-    <string>Open %1 Matrix space.</string>
-   </property>
-  </action>
-  <action name="actionREDDIT">
-   <property name="icon">
-    <iconset theme="reddit-alien"/>
-   </property>
-   <property name="text">
-    <string>Sub&amp;reddit</string>
-   </property>
-   <property name="toolTip">
-    <string>Open %1 subreddit.</string>
-   </property>
-  </action>
   <action name="actionAbout">
    <property name="icon">
     <iconset theme="about"/>
@@ -717,39 +637,6 @@
    </property>
    <property name="text">
     <string>Accounts</string>
-   </property>
-  </action>
-  <action name="actionOpenWiki">
-   <property name="icon">
-    <iconset theme="help"/>
-   </property>
-   <property name="text">
-    <string>%1 &amp;Wiki</string>
-   </property>
-   <property name="toolTip">
-    <string>Open the %1 wiki</string>
-   </property>
-  </action>
-  <action name="actionViewWidgetThemeFolder">
-   <property name="icon">
-    <iconset theme="viewfolder"/>
-   </property>
-   <property name="text">
-    <string>&amp;Widget Themes</string>
-   </property>
-   <property name="toolTip">
-    <string>Open the widget themes folder in a file browser.</string>
-   </property>
-  </action>
-  <action name="actionViewIconThemeFolder">
-   <property name="icon">
-    <iconset theme="viewfolder"/>
-   </property>
-   <property name="text">
-    <string>I&amp;con Themes</string>
-   </property>
-   <property name="toolTip">
-    <string>Open the icon theme folder in a file browser.</string>
    </property>
   </action>
   <action name="actionViewCatPackFolder">

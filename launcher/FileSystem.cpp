@@ -260,7 +260,7 @@ QString quoteDesktopExecArgs(const QStringList& args)
 {
     QStringList result;
     result.reserve(args.size());
-    for (auto arg : args) {
+    for (const auto& arg : args) {
         result.append(quoteDesktopExecArg(arg));
     }
     return result.join(' ');
@@ -427,6 +427,8 @@ bool copy::operator()(const QString& offset, bool dryRun)
             return;
         }
 
+        // Failures of previous files must not leak into this one
+        err.clear();
         auto dstPath = PathCombine(dst, relativeDstPath);
         if (!dryRun) {
             auto srcStdPath = StringUtils::toStdString(srcPath);
@@ -512,7 +514,7 @@ bool copy::operator()(const QString& offset, bool dryRun)
     }
 #endif
 
-    return err.value() == 0 && !thereWereErrors;
+    return m_failedPaths.isEmpty() && !thereWereErrors;
 }
 
 /// qDebug print support for the LinkPair struct
@@ -835,7 +837,7 @@ bool deletePath(QString path)
 {
     std::error_code err;
 
-    fs::remove_all(StringUtils::toStdString(std::move(path)), err);
+    fs::remove_all(StringUtils::toStdString(path), err);
 
     if (err) {
         qWarning() << "Failed to remove files:" << QString::fromStdString(err.message());
@@ -844,11 +846,11 @@ bool deletePath(QString path)
     return err.value() == 0;
 }
 
-Result<> deleteRecursively(QString path)
+Result<> deleteRecursively(const QString& path)
 {
     std::error_code err;
 
-    fs::remove_all(StringUtils::toStdString(std::move(path)), err);
+    fs::remove_all(StringUtils::toStdString(path), err);
 
     if (err) {
         return std::unexpected{ "Unable to recursively delete path " + path + ": " + QString::fromStdString(err.message()) };
@@ -1431,6 +1433,8 @@ bool clone::operator()(const QString& offset, bool dryRun)
             return;
         }
 
+        // Failures of previous files must not leak into this one
+        err.clear();
         auto dstPath = PathCombine(dst, relativeDstPath);
         if (!dryRun) {
             ensureFilePathExists(dstPath);
@@ -1466,7 +1470,28 @@ bool clone::operator()(const QString& offset, bool dryRun)
         cloneFile(src, "");
     }
 
-    return err.value() == 0;
+    return m_failedClones.isEmpty();
+}
+
+bool shareFile(const QString& src, const QString& dst)
+{
+    if (QFileInfo(src).canonicalFilePath() == QFileInfo(dst).canonicalFilePath() || !ensureFilePathExists(dst)) {
+        return false;
+    }
+    // Not next to the others under its final name until it's complete
+    const QString temporary = dst + ".part";
+    QFile::remove(temporary);
+    std::error_code error;
+    if (!(canClone(src, dst) && clone_file(src, temporary, error)) && (QFile::remove(temporary), !QFile::copy(src, temporary))) {
+        QFile::remove(temporary);
+        return false;
+    }
+    QFile::remove(dst);
+    if (!QFile::rename(temporary, dst)) {
+        QFile::remove(temporary);
+        return false;
+    }
+    return true;
 }
 
 /**

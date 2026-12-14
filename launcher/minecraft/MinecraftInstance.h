@@ -72,6 +72,17 @@ class MinecraftInstance : public BaseInstance {
     bool canExport() const override { return true; }
 
     void populateLaunchMenu(QMenu* menu) override;
+    /// Adds everything that starts the game: normally, on one of the saved servers, or with another account
+    void addLaunchActions(QMenu* menu);
+
+    /// Files that all running copies share, and which must neither be replaced nor removed while any of them needs them
+    struct SharedFiles {
+        int users = 0;
+        bool ready = false;
+    };
+    SharedFiles& sharedNatives() { return m_sharedNatives; }
+    SharedFiles& sharedJar() { return m_sharedJar; }
+
 
     ////// Directories and files //////
     QString jarModsDir() const;
@@ -169,4 +180,11 @@ class MinecraftInstance : public BaseInstance {
     std::unique_ptr<TexturePackFolderModel> m_texture_pack_list;
     std::unique_ptr<DataPackFolderModel> m_data_pack_list;
     std::unique_ptr<WorldList> m_world_list;
+
+   private:
+    void addServerActions(QMenu* menu);
+    void launchOrLaunchAnother(std::shared_ptr<MinecraftTarget> target, const MinecraftAccountPtr& account);
+
+    SharedFiles m_sharedNatives;
+    SharedFiles m_sharedJar;
 };

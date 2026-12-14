@@ -153,6 +153,9 @@ class Config {
      */
     QString MSA_CLIENT_ID;
 
+    /// Whether <binary name>://oauth/microsoft is registered as redirect for MSA_CLIENT_ID. A local web server is used otherwise.
+    bool MSA_CUSTOM_SCHEME = false;
+
     /**
      * Client API key for CurseForge
      */

@@ -20,6 +20,7 @@
 
 #include <QDialogButtonBox>
 #include <QPushButton>
+#include <QScreen>
 #include <QVBoxLayout>
 #include "Application.h"
 #include "BuildConfig.h"
@@ -100,10 +101,10 @@ InstallLoaderDialog::InstallLoaderDialog(PackProfile* profile, const QString& ui
     container->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
     layout->addWidget(container);
 
-    auto buttonLayout = new QHBoxLayout(this);
+    auto buttonLayout = new QHBoxLayout;
 // small margins look ugly on macOS on modal windows
 #ifndef Q_OS_MACOS
-    buttonLayout->setContentsMargins(0, 0, 6, 6);
+    buttonLayout->setContentsMargins(0, 0, 0, 0);
 #endif
     auto refreshButton = new QPushButton(tr("&Refresh"), this);
     connect(refreshButton, &QPushButton::clicked, this, [this] { pageCast(container->selectedPage())->loadList(true); });
@@ -121,7 +122,7 @@ InstallLoaderDialog::InstallLoaderDialog(PackProfile* profile, const QString& ui
 
     setWindowTitle(dialogTitle());
     setWindowModality(Qt::WindowModal);
-    resize(520, 347);
+    resize(QSize(680, 540).boundedTo(screen()->availableSize() - QSize(50, 50)));
 
     for (BasePage* page : container->getPages()) {
         if (page->id() == uid)

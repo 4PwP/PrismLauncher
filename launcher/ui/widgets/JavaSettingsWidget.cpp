@@ -37,6 +37,8 @@
 
 #include "JavaSettingsWidget.h"
 
+#include <QMessageBox>
+#include <QBoxLayout>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QLabel>
@@ -63,6 +65,7 @@
 #include "ui/dialogs/VersionSelectDialog.h"
 #include "ui/java/InstallJavaDialog.h"
 
+#include "ui/widgets/FoldingGroupBox.h"
 #include "ui_JavaSettingsWidget.h"
 
 JavaSettingsWidget::JavaSettingsWidget(MinecraftInstance* instance, QWidget* parent)
@@ -102,6 +105,10 @@ JavaSettingsWidget::JavaSettingsWidget(MinecraftInstance* instance, QWidget* par
         m_ui->javaInstallationGroupBox->setCheckable(true);
         m_ui->memoryGroupBox->setCheckable(true);
         m_ui->javaArgumentsGroupBox->setCheckable(true);
+        // Keeps them together while they are folded
+        if (auto* box = qobject_cast<QBoxLayout*>(layout())) {
+            box->addStretch();
+        }
 
         SettingsObject* settings = m_instance->settings();
 
@@ -130,6 +137,7 @@ JavaSettingsWidget::JavaSettingsWidget(MinecraftInstance* instance, QWidget* par
 
     loadSettings();
     updateThresholds();
+    foldUncheckedGroups(this);
 }
 
 JavaSettingsWidget::~JavaSettingsWidget()
@@ -372,7 +380,10 @@ void JavaSettingsWidget::onJavaBrowse()
 
     QString cookedPath = FS::NormalizePath(rawPath);
     QFileInfo javaInfo(cookedPath);
-    if (!javaInfo.exists() || !javaInfo.isExecutable()) {
+    if (!javaInfo.isFile() || !javaInfo.isExecutable()) {
+        QMessageBox::warning(this, tr("Not a Java executable"),
+                             tr("%1 can't be executed. Pick the file called \"java\" in the \"bin\" folder of a Java installation.")
+                                 .arg(javaInfo.fileName()));
         return;
     }
     m_ui->javaPathTextBox->setText(cookedPath);
@@ -392,7 +403,10 @@ void JavaSettingsWidget::onJavaBrowseMajor(int major)
 
     QString cookedPath = FS::NormalizePath(rawPath);
     QFileInfo javaInfo(cookedPath);
-    if (!javaInfo.exists() || !javaInfo.isExecutable()) {
+    if (!javaInfo.isFile() || !javaInfo.isExecutable()) {
+        QMessageBox::warning(this, tr("Not a Java executable"),
+                             tr("%1 can't be executed. Pick the file called \"java\" in the \"bin\" folder of a Java installation.")
+                                 .arg(javaInfo.fileName()));
         return;
     }
     edit->setText(cookedPath);

@@ -107,7 +107,7 @@ bool EditableLabel::eventFilter(QObject* watched, QEvent* event)
                 }
             }
 
-            QTimer::singleShot(0, [edit = m_edit] { autoResize(edit); });
+            QTimer::singleShot(0, m_edit, [edit = m_edit] { autoResize(edit); });
             return false;
         case QEvent::PaletteChange:
             updatePalette();

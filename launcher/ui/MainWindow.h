@@ -48,7 +48,6 @@
 
 class EditableLabel;
 class LaunchController;
-class NewsChecker;
 class QLabel;
 class QTextEdit;
 class QToolButton;
@@ -57,6 +56,8 @@ class MinecraftInstance;
 class MinecraftLauncher;
 class BaseProfilerFactory;
 class InstanceView;
+class HeroPanel;
+class PlayerFigure;
 class KonamiCode;
 class InstanceTask;
 
@@ -84,6 +85,9 @@ class MainWindow : public QMainWindow {
 
    protected:
     QMenu* createPopupMenu() override;
+    void showEvent(QShowEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
+    void paintEvent(QPaintEvent* event) override;
 
    private slots:
     void onCatToggled(bool);
@@ -93,12 +97,6 @@ class MainWindow : public QMainWindow {
     void on_actionAbout_triggered();
 
     void on_actionAddInstance_triggered();
-
-    void on_actionREDDIT_triggered();
-
-    void on_actionMATRIX_triggered();
-
-    void on_actionDISCORD_triggered();
 
     void on_actionCopyInstance_triggered();
 
@@ -111,8 +109,6 @@ class MainWindow : public QMainWindow {
     void on_actionViewInstanceFolder_triggered();
     void on_actionViewCentralModsFolder_triggered();
 
-    void on_actionViewIconThemeFolder_triggered();
-    void on_actionViewWidgetThemeFolder_triggered();
     void on_actionViewCatPackFolder_triggered();
     void on_actionViewIconsFolder_triggered();
     void on_actionViewLogsFolder_triggered();
@@ -138,19 +134,12 @@ class MainWindow : public QMainWindow {
 
     void on_actionManageAccounts_triggered();
 
-    void on_actionReportBug_triggered();
-
     void on_actionClearMetadata_triggered();
 
 #ifdef Q_OS_MACOS
     void on_actionAddToPATH_triggered();
 #endif
 
-    void on_actionOpenWiki_triggered();
-
-    void on_actionMoreNews_triggered();
-
-    void newsButtonClicked();
 
     void on_actionLaunchInstance_triggered();
 
@@ -189,8 +178,6 @@ class MainWindow : public QMainWindow {
 
     void updateLaunchButton();
 
-    void updateThemeMenu();
-
     void instanceActivated(QModelIndex);
 
     void instanceChanged(const QModelIndex& current, const QModelIndex& previous);
@@ -209,7 +196,6 @@ class MainWindow : public QMainWindow {
 
     void repopulateAccountsMenu();
 
-    void updateNewsLabel();
 
     void konamiTriggered();
 
@@ -241,14 +227,33 @@ class MainWindow : public QMainWindow {
     void runModalTask(Task* task);
     void instanceFromInstanceTask(InstanceTask* task);
 
-    void handleInstanceRename(const QString& before, const QString& after);
+    void handleInstanceRename(const QString& oldID, const QString& before, const QString& after);
+
+    void updateHero();
+    void updateStatusDescription();
+    void updateLaunchActions();
+    void updateFigure();
+    /// Puts everything where the settings say it should be
+    void applyLayout();
+    /// The panel can also be dragged to the other side
+    void rememberPanelSide();
+    void updateTitleBar();
+    void populateHeroMenu(QMenu* menu);
+    void updateDarkModeAction();
+    void populateInstanceSwitcher(QMenu* menu);
 
    private:
     Ui::MainWindow* ui;
     // these are managed by Qt's memory management model!
     InstanceView* view = nullptr;
+    int m_fullToolBarWidth = 0;
+    HeroPanel* m_hero = nullptr;
+    class QBoxLayout* m_viewColumn = nullptr;
+    QBoxLayout* m_statusLine = nullptr;
+    QString m_panelSide;
+    PlayerFigure* m_figure = nullptr;
     InstanceProxyModel* proxymodel = nullptr;
-    QToolButton* newsLabel = nullptr;
+    QList<QAction*> m_captionActions;
     QLabel* m_statusLeft = nullptr;
     QLabel* m_statusCenter = nullptr;
     QToolButton* m_changeIconButton = nullptr;
@@ -259,7 +264,6 @@ class MainWindow : public QMainWindow {
     QToolButton* helpMenuButton = nullptr;
     KonamiCode* secretEventFilter = nullptr;
 
-    unique_qobject_ptr<NewsChecker> m_newsChecker;
 
     MinecraftInstance* m_selectedInstance = nullptr;
     QString m_currentInstIcon;

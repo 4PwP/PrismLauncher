@@ -67,6 +67,11 @@ class LaunchTask : public Task {
 
     qint64 pid() { return m_pid; }
 
+    /// Tells apart several copies of the same instance, starting at 1
+    int number() const { return m_number; }
+    void setNumber(int number) { m_number = number; }
+    bool hasEnded() const { return m_ended; }
+
     /**
      * @brief prepare the process for launch (for multi-stage launch)
      */
@@ -112,6 +117,7 @@ class LaunchTask : public Task {
     void onProgressReportingRequested();
 
    private: /*methods */
+    void setEnded();
     void finalizeSteps(bool successful, const QString& error);
 
    protected:
@@ -125,6 +131,8 @@ class LaunchTask : public Task {
     int currentStep = -1;
     State state = NotStarted;
     qint64 m_pid = -1;
+    int m_number = 1;
+    bool m_ended = false;
     LogParser m_stdoutParser;
     LogParser m_stderrParser;
 };

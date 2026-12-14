@@ -24,13 +24,35 @@
     <number>0</number>
    </property>
    <item>
-    <widget class="QCommandLinkButton" name="openGlobalSettingsButton">
-     <property name="text">
-      <string>Open &amp;Global Settings</string>
-     </property>
-     <property name="description">
-      <string>The settings here are overrides for global settings.</string>
-     </property>
+    <widget class="QFrame" name="overridesBanner">
+     <layout class="QHBoxLayout" name="overridesBannerLayout">
+      <property name="spacing">
+       <number>12</number>
+      </property>
+      <item>
+       <widget class="QLabel" name="overridesLabel">
+        <property name="sizePolicy">
+         <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
+          <horstretch>1</horstretch>
+          <verstretch>0</verstretch>
+         </sizepolicy>
+        </property>
+        <property name="text">
+         <string>Switch on what this instance should do differently. Everything else follows the global settings.</string>
+        </property>
+        <property name="wordWrap">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPushButton" name="openGlobalSettingsButton">
+        <property name="text">
+         <string>Open &amp;Global Settings</string>
+        </property>
+       </widget>
+      </item>
+     </layout>
     </widget>
    </item>
    <item>
@@ -71,6 +93,9 @@
              </property>
              <property name="title">
               <string>Game &amp;Window</string>
+             </property>
+             <property name="summary" stdset="0">
+              <string>Size of the game, and what the launcher does meanwhile</string>
              </property>
              <property name="checkable">
               <bool>false</bool>
@@ -221,6 +246,9 @@
              <property name="title">
               <string>&amp;Console Window</string>
              </property>
+             <property name="summary" stdset="0">
+              <string>When to show the log of the game</string>
+             </property>
              <property name="checkable">
               <bool>false</bool>
              </property>
@@ -256,6 +284,9 @@
             <widget class="QGroupBox" name="globalDataPacksGroupBox">
              <property name="title">
               <string>&amp;Global Data Packs</string>
+             </property>
+             <property name="summary" stdset="0">
+              <string>Use the same data packs in every world</string>
              </property>
              <property name="checkable">
               <bool>true</bool>
@@ -324,6 +355,9 @@ It is most likely you will need to change the path - please refer to the mod's w
              <property name="title">
               <string>Game &amp;Time</string>
              </property>
+             <property name="summary" stdset="0">
+              <string>Whether to keep track of how long you play</string>
+             </property>
              <property name="checkable">
               <bool>false</bool>
              </property>
@@ -353,13 +387,6 @@ It is most likely you will need to change the path - please refer to the mod's w
                </widget>
               </item>
               <item>
-               <widget class="QCheckBox" name="showGlobalGameTime">
-                <property name="text">
-                 <string>Show the &amp;total time played across instances</string>
-                </property>
-               </widget>
-              </item>
-              <item>
                <widget class="QCheckBox" name="showGameTimeWithoutDays">
                 <property name="text">
                  <string>Always show durations in &amp;hours</string>
@@ -372,7 +399,10 @@ It is most likely you will need to change the path - please refer to the mod's w
            <item>
             <widget class="QGroupBox" name="instanceAccountGroupBox">
              <property name="title">
-              <string>Override &amp;Default Account</string>
+              <string>Specific &amp;Account</string>
+             </property>
+             <property name="summary" stdset="0">
+              <string>Always play this instance with the same account</string>
              </property>
              <property name="checkable">
               <bool>true</bool>
@@ -417,7 +447,10 @@ It is most likely you will need to change the path - please refer to the mod's w
            <item>
             <widget class="QGroupBox" name="serverJoinGroupBox">
              <property name="title">
-              <string>Enable Auto-&amp;join</string>
+              <string>&amp;Join on Launch</string>
+             </property>
+             <property name="summary" stdset="0">
+              <string>Go straight to a server or world</string>
              </property>
              <property name="checkable">
               <bool>true</bool>
@@ -479,7 +512,10 @@ It is most likely you will need to change the path - please refer to the mod's w
            <item>
             <widget class="QGroupBox" name="loaderGroup">
              <property name="title">
-              <string>Override Mod Download &amp;Loaders</string>
+              <string>Mod &amp;Loaders for Downloads</string>
+             </property>
+             <property name="summary" stdset="0">
+              <string>Which loaders to look for when downloading mods</string>
              </property>
              <property name="checkable">
               <bool>true</bool>
@@ -493,7 +529,10 @@ It is most likely you will need to change the path - please refer to the mod's w
            <item>
             <widget class="QGroupBox" name="latestMCVersionGroupBox">
              <property name="title">
-              <string>Always use the latest minecraft version</string>
+              <string>Stay on the Latest &amp;Version</string>
+             </property>
+             <property name="summary" stdset="0">
+              <string>Update Minecraft whenever this instance is launched</string>
              </property>
              <property name="checkable">
               <bool>true</bool>
@@ -590,6 +629,9 @@ It is most likely you will need to change the path - please refer to the mod's w
              <property name="title">
               <string>&amp;Legacy Versions</string>
              </property>
+             <property name="summary" stdset="0">
+              <string>Fixes for old versions of Minecraft</string>
+             </property>
              <property name="checkable">
               <bool>false</bool>
              </property>
@@ -617,6 +659,9 @@ It is most likely you will need to change the path - please refer to the mod's w
              </property>
              <property name="title">
               <string>&amp;Native Libraries</string>
+             </property>
+             <property name="summary" stdset="0">
+              <string>Use the libraries of your system instead of bundled ones</string>
              </property>
              <property name="checkable">
               <bool>false</bool>
@@ -742,6 +787,9 @@ It is most likely you will need to change the path - please refer to the mod's w
              </property>
              <property name="title">
               <string>&amp;Performance</string>
+             </property>
+             <property name="summary" stdset="0">
+              <string>Graphics card, overlay and system tweaks</string>
              </property>
              <property name="checkable">
               <bool>false</bool>
@@ -882,7 +930,6 @@ It is most likely you will need to change the path - please refer to the mod's w
   <tabstop>gameTimeGroupBox</tabstop>
   <tabstop>showGameTime</tabstop>
   <tabstop>recordGameTime</tabstop>
-  <tabstop>showGlobalGameTime</tabstop>
   <tabstop>showGameTimeWithoutDays</tabstop>
   <tabstop>instanceAccountGroupBox</tabstop>
   <tabstop>instanceAccountSelector</tabstop>

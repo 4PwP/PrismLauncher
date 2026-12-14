@@ -39,6 +39,14 @@
 #include "BuildConfig.h"
 #include "PageContainer_p.h"
 
+#include <QAbstractButton>
+#include <QGroupBox>
+#include <QScrollArea>
+#include <QShortcut>
+#include <QStyle>
+#include <QTabWidget>
+#include <QTimer>
+#include <QVBoxLayout>
 #include <QDialogButtonBox>
 #include <QGridLayout>
 #include <QLabel>
@@ -62,6 +70,13 @@ class PageEntryFilterModel : public QSortFilterProxyModel {
    public:
     explicit PageEntryFilterModel(QObject* parent = nullptr) : QSortFilterProxyModel(parent) {}
 
+    /// Only shows the given pages, or all of them if there are none
+    void setMatches(const QSet<const BasePage*>& matches)
+    {
+        m_matches = matches;
+        invalidate();
+    }
+
    protected:
     bool filterAcceptsRow(int sourceRow, const QModelIndex& sourceParent) const override
     {
@@ -71,9 +86,15 @@ class PageEntryFilterModel : public QSortFilterProxyModel {
         if (!page->shouldDisplay()) {
             return false;
         }
+        if (!m_matches.isEmpty() && !m_matches.contains(page)) {
+            return false;
+        }
         // Regular contents check, then check page-filter.
         return QSortFilterProxyModel::filterAcceptsRow(sourceRow, sourceParent);
     }
+
+   private:
+    QSet<const BasePage*> m_matches;
 };
 
 PageContainer::PageContainer(BasePageProvider* pageProvider, QString defaultId, QWidget* parent)
@@ -164,23 +185,28 @@ void PageContainer::createUI()
     headerLabelFont.setBold(true);
     const int pointSize = headerLabelFont.pointSize();
     if (pointSize > 0) {
-        headerLabelFont.setPointSize(pointSize + 2);
+        headerLabelFont.setPointSize(pointSize + 5);
     }
     m_header->setFont(headerLabelFont);
 
     auto* headerHLayout = new QHBoxLayout;
     headerHLayout->addWidget(m_header);
-    headerHLayout->setContentsMargins(0, 6, 0, 0);
+    headerHLayout->setContentsMargins(2, 0, 0, 0);
 
     m_pageStack->setContentsMargins(0, 0, 0, 0);
     m_pageStack->addWidget(new QWidget(this));
 
     m_layout = new QGridLayout;
     m_layout->addLayout(headerHLayout, 0, 1, 1, 1);
-    m_layout->addWidget(m_pageList, 0, 0, 3, 1);
+    m_listLayout = new QVBoxLayout;
+    m_listLayout->setSpacing(10);
+    m_listLayout->addWidget(m_pageList);
+    m_layout->addLayout(m_listLayout, 0, 0, 3, 1);
     m_layout->addLayout(m_pageStack, 1, 1, 1, 1);
     m_layout->setColumnStretch(1, 4);
-    m_layout->setContentsMargins(0, 0, 0, 0);
+    m_layout->setContentsMargins(14, 2, 14, 14);
+    m_layout->setHorizontalSpacing(14);
+    m_layout->setVerticalSpacing(10);
     setLayout(m_layout);
 }
 
@@ -197,17 +223,126 @@ void PageContainer::retranslate()
 
 void PageContainer::addButtons(QWidget* buttons)
 {
-    m_layout->addWidget(buttons, 2, 1, 1, 2);
+    m_layout->addWidget(buttons, 2, 1);
 }
 
 void PageContainer::addButtons(QLayout* buttons)
 {
-    m_layout->addLayout(buttons, 2, 1, 1, 2);
+    m_bottomLayout = new QHBoxLayout;
+    m_bottomLayout->setSpacing(12);
+    m_bottomLayout->addLayout(buttons);
+    m_layout->addLayout(m_bottomLayout, 2, 1);
+    updateFooter();
+}
+
+void PageContainer::updateFooter()
+{
+    if (m_bottomLayout == nullptr) {
+        return;
+    }
+    if (m_footer != nullptr) {
+        m_footer->hide();
+        m_bottomLayout->removeWidget(m_footer);
+    }
+    m_footer = m_currentPage != nullptr ? m_currentPage->footer() : nullptr;
+    if (m_footer != nullptr) {
+        m_bottomLayout->insertWidget(0, m_footer, 1);
+        m_footer->show();
+    }
+}
+
+void PageContainer::setHeaderVisible(bool visible)
+{
+    m_header->setVisible(visible);
 }
 
 void PageContainer::useSidebarStyle(bool sidebar)
 {
     m_pageList->setProperty("_kde_side_panel_view", sidebar);
+}
+
+void PageContainer::enableSearch()
+{
+    m_search = new QLineEdit(this);
+    m_search->setPlaceholderText(tr("Search settings"));
+    m_search->setClearButtonEnabled(true);
+    m_search->setMinimumWidth(170);
+    m_listLayout->insertWidget(0, m_search);
+    connect(m_search, &QLineEdit::textChanged, this, &PageContainer::search);
+
+    auto* shortcut = new QShortcut(QKeySequence::Find, this);
+    connect(shortcut, &QShortcut::activated, m_search, [this] {
+        m_search->setFocus();
+        m_search->selectAll();
+    });
+}
+
+void PageContainer::search(const QString& text)
+{
+    const QString wanted = text.trimmed();
+    const auto textOf = [](const QWidget* widget) -> QString {
+        QString result;
+        if (const auto* label = qobject_cast<const QLabel*>(widget)) {
+            result = label->text();
+        } else if (const auto* button = qobject_cast<const QAbstractButton*>(widget)) {
+            result = button->text();
+        } else if (const auto* group = qobject_cast<const QGroupBox*>(widget)) {
+            result = group->title();
+        }
+        // mnemonics
+        return result.remove('&');
+    };
+
+    QSet<const BasePage*> matches;
+    QHash<const BasePage*, QWidget*> targets;
+    if (!wanted.isEmpty()) {
+        for (auto* page : m_model->pages()) {
+            bool found = page->displayName().contains(wanted, Qt::CaseInsensitive);
+            for (auto* widget : dynamic_cast<QWidget*>(page)->findChildren<QWidget*>()) {
+                // Not just visible ones, as most of it is on other tabs
+                if (textOf(widget).contains(wanted, Qt::CaseInsensitive)) {
+                    targets.insert(page, widget);
+                    found = true;
+                    break;
+                }
+            }
+            if (found) {
+                matches.insert(page);
+            }
+        }
+    }
+    // Keep the list as it is if there are no results
+    m_search->setProperty("noResults", !wanted.isEmpty() && matches.isEmpty());
+    m_search->style()->unpolish(m_search);
+    m_search->style()->polish(m_search);
+
+    const auto* previous = m_currentPage;
+    static_cast<PageEntryFilterModel*>(m_proxyModel)->setMatches(matches);
+    if (matches.isEmpty()) {
+        return;
+    }
+    if (!matches.contains(previous)) {
+        m_pageList->setCurrentIndex(m_proxyModel->index(0, 0));
+    }
+
+    // Bring it into view
+    QWidget* target = targets.value(m_currentPage);
+    // The contents of folded groups are hidden, but not the group itself
+    while (target != nullptr && target->property("hiddenByFolding").toBool()) {
+        target = target->parentWidget();
+    }
+    for (auto* parent = target != nullptr ? target->parentWidget() : nullptr; parent != nullptr && parent != this;
+         parent = parent->parentWidget()) {
+        if (auto* tabs = qobject_cast<QTabWidget*>(parent)) {
+            for (int i = 0; i < tabs->count(); ++i) {
+                if (tabs->widget(i)->isAncestorOf(target)) {
+                    tabs->setCurrentIndex(i);
+                }
+            }
+        } else if (auto* area = qobject_cast<QScrollArea*>(parent)) {
+            QTimer::singleShot(0, target, [area, target] { area->ensureWidgetVisible(target, 0, 80); });
+        }
+    }
 }
 
 void PageContainer::showPage(int row)
@@ -231,6 +366,7 @@ void PageContainer::showPage(int row)
         m_pageStack->setCurrentIndex(0);
         m_header->setText(QString());
     }
+    updateFooter();
 }
 
 void PageContainer::help()

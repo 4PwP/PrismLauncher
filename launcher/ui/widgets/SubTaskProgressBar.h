@@ -19,26 +19,26 @@
 #pragma once
 
 #include <QWidget>
-#include "QObjectPtr.h"
 
-namespace Ui {
-class SubTaskProgressBar;
-}
+class QLabel;
+class QProgressBar;
 
+/// One of the steps in a ProgressDialog
 class SubTaskProgressBar : public QWidget {
     Q_OBJECT
 
    public:
-    static unique_qobject_ptr<SubTaskProgressBar> create(QWidget* parent = nullptr);
-
-    SubTaskProgressBar(QWidget* parent = nullptr);
-    ~SubTaskProgressBar();
+    explicit SubTaskProgressBar(QWidget* parent = nullptr);
 
     void setRange(int min, int max);
     void setValue(int value);
-    void setStatus(QString status);
-    void setDetails(QString details);
+    void setStatus(const QString& status);
+    void setDetails(const QString& details);
+
+    static QString singleLine(QString text);
 
    private:
-    Ui::SubTaskProgressBar* ui;
+    QLabel* m_status;
+    QLabel* m_details;
+    QProgressBar* m_bar;
 };

@@ -19,6 +19,9 @@
 
 #pragma once
 
+#include <QMap>
+#include <QVariant>
+
 #include <QDialog>
 
 #include <translations/TranslationsModel.h>
@@ -31,30 +34,34 @@ namespace Ui {
 class AppearanceWidget;
 }
 
+/// Every change except for the ones to the console applies immediately, so that it can be seen behind the settings
 class AppearanceWidget : public QWidget {
     Q_OBJECT
 
    public:
-    // NOTE: loadThemeSettings needs to be called separately
-    explicit AppearanceWidget(bool simple, QWidget* parent = 0);
-    virtual ~AppearanceWidget();
+    explicit AppearanceWidget(QWidget* parent = nullptr);
+    ~AppearanceWidget() override;
 
-   public:
     void applySettings();
     void loadSettings();
-    void loadThemeSettings();
+    /// Looks for cat packs
+    void loadCatPacks();
     void retranslateUi();
 
    private:
-    void applyIconTheme(int index);
-    void applyWidgetTheme(int index);
-    void applyCatTheme(int index);
+    /// Keeps the value of a setting the same as the selected entry of a combo box. @p values are in the order of the entries.
+    void bindChoice(class QComboBox* box, const QString& setting, const QStringList& values, bool isTheme);
+    void loadLayout();
+    void saveLayout(const QString& setting, const QVariant& value);
+    void resetLayout();
 
+    void updateAccentIcons();
     void updateConsolePreview();
     void updateCatPreview();
 
     Ui::AppearanceWidget* m_ui;
-    bool m_themeSettingsLoaded = false;
+    bool m_loading = false;
+    /// What to go back to if the changes are discarded
+    QMap<QString, QVariant> m_previous;
     QTextCharFormat m_defaultFormat;
-    bool m_themesOnly;
 };

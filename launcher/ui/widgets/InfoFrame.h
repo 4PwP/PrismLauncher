@@ -46,6 +46,8 @@ namespace Ui {
 class InfoFrame;
 }
 
+class LinkButtons;
+
 class InfoFrame : public QFrame {
     Q_OBJECT
 
@@ -79,6 +81,7 @@ class InfoFrame : public QFrame {
 
    private:
     Ui::InfoFrame* ui;
+    LinkButtons* m_links = nullptr;
     QString m_description;
     QString m_license;
     class QMessageBox* m_current_box = nullptr;

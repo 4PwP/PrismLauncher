@@ -51,6 +51,8 @@ struct LogColors {
 class ITheme {
    public:
     virtual ~ITheme() {}
+    /// For all widgets, including those that have a font of their own on this desktop
+    static void setFontEverywhere(const QFont& font);
     virtual void apply(bool initial);
     virtual QString id() = 0;
     virtual QString name() = 0;
@@ -66,4 +68,9 @@ class ITheme {
 
     static QPalette fadeInactive(QPalette in, qreal bias, QColor color);
     static LogColors defaultLogColors(const QPalette& palette);
+
+   protected:
+    /// Called while switching to this theme, after the previous one has been reset and before anything is applied
+    virtual void prepare() {}
+    virtual QStyle* createStyle();
 };

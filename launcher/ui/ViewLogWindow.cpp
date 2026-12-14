@@ -1,4 +1,6 @@
 #include <QCloseEvent>
+#include <QLayout>
+#include <QScreen>
 
 #include "ViewLogWindow.h"
 
@@ -11,9 +13,11 @@ ViewLogWindow::ViewLogWindow(QWidget* parent)
     setWindowIcon(QIcon::fromTheme("log"));
     setWindowTitle(tr("View Launcher Logs"));
     setCentralWidget(m_page);
-    setMinimumSize(m_page->size());
-    setContentsMargins(6, 6, 0, 6);  // the "Other Logs" instance page has 6px padding on the right,
-                                     // to have equal padding in all directions in the dialog we add it to all other sides.
+    // The margins of the window itself belong to its frame
+    m_page->layout()->setContentsMargins(14, 0, 14, 14);
+    setMinimumSize(640, 420);
+    // Wide enough for most messages to fit into a single line
+    resize(QSize(1060, 720).boundedTo(screen()->availableSize() - QSize(50, 50)));
     m_page->opened();
     show();
 }

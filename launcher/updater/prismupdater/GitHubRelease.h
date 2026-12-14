@@ -34,7 +34,7 @@ struct GitHubReleaseAsset {
     QString name;
     QString label;
     QString content_type;
-    int size;
+    int size{};
     QDateTime created_at;
     QDateTime updated_at;
     QString browser_download_url;
@@ -48,8 +48,8 @@ struct GitHubRelease {
     QString tag_name;
     QDateTime created_at;
     QDateTime published_at;
-    bool prerelease;
-    bool draft;
+    bool prerelease{};
+    bool draft{};
     QString body;
     QList<GitHubReleaseAsset> assets;
     Version version;

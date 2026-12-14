@@ -37,6 +37,7 @@
 
 #include "MinecraftSettingsWidget.h"
 #include "modplatform/ModIndex.h"
+#include "ui/widgets/FoldingGroupBox.h"
 #include "ui_MinecraftSettingsWidget.h"
 
 #include <QFileDialog>
@@ -57,7 +58,7 @@ MinecraftSettingsWidget::MinecraftSettingsWidget(MinecraftInstance* instance, QW
     if (m_instance == nullptr) {
         m_ui->settingsTabs->removeTab(1);
 
-        m_ui->openGlobalSettingsButton->setVisible(false);
+        m_ui->overridesBanner->setVisible(false);
         m_ui->instanceAccountGroupBox->hide();
         m_ui->serverJoinGroupBox->hide();
         m_ui->globalDataPacksGroupBox->hide();
@@ -70,7 +71,6 @@ MinecraftSettingsWidget::MinecraftSettingsWidget(MinecraftInstance* instance, QW
 
         m_ui->showGameTime->setText(tr("Show time &playing this instance"));
         m_ui->recordGameTime->setText(tr("&Record time playing this instance"));
-        m_ui->showGlobalGameTime->hide();
         m_ui->showGameTimeWithoutDays->hide();
 
         m_ui->maximizedWarning->setText(
@@ -99,7 +99,7 @@ MinecraftSettingsWidget::MinecraftSettingsWidget(MinecraftInstance* instance, QW
             m_ui->serverJoinAddressButton->setStyleSheet("QRadioButton::indicator { width: 0px; height: 0px; }");
         }
 
-        connect(m_ui->openGlobalSettingsButton, &QCommandLinkButton::clicked, this, &MinecraftSettingsWidget::openGlobalSettings);
+        connect(m_ui->openGlobalSettingsButton, &QPushButton::clicked, this, &MinecraftSettingsWidget::openGlobalSettings);
         connect(m_ui->serverJoinAddressButton, &QAbstractButton::toggled, m_ui->serverJoinAddress, &QWidget::setEnabled);
         connect(m_ui->worldJoinButton, &QAbstractButton::toggled, m_ui->worldsCb, &QWidget::setEnabled);
 
@@ -170,6 +170,7 @@ MinecraftSettingsWidget::MinecraftSettingsWidget(MinecraftInstance* instance, QW
     connect(m_ui->useNativeSDLCheck, &QAbstractButton::toggled, m_ui->lineEditSDLPath, &QWidget::setEnabled);
 
     loadSettings();
+    foldUncheckedGroups(this);
 }
 
 MinecraftSettingsWidget::~MinecraftSettingsWidget()
@@ -201,7 +202,6 @@ void MinecraftSettingsWidget::loadSettings()
     m_ui->showGameTime->setChecked(settings->get("ShowGameTime").toBool());
     m_ui->recordGameTime->setChecked(settings->get("RecordGameTime").toBool());
     m_ui->countGameTime->setChecked(settings->get("CountGameTime").toBool());
-    m_ui->showGlobalGameTime->setChecked(m_instance == nullptr && settings->get("ShowGlobalGameTime").toBool());
     m_ui->showGameTimeWithoutDays->setChecked(m_instance == nullptr && settings->get("ShowGameTimeWithoutDays").toBool());
 
     // Console
@@ -470,7 +470,6 @@ void MinecraftSettingsWidget::saveSettings()
     }
 
     if (m_instance == nullptr) {
-        settings->set("ShowGlobalGameTime", m_ui->showGlobalGameTime->isChecked());
         settings->set("ShowGameTimeWithoutDays", m_ui->showGameTimeWithoutDays->isChecked());
     }
 

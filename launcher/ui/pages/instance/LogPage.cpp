@@ -40,6 +40,12 @@
 
 #include "Application.h"
 
+#include <QAction>
+#include <QComboBox>
+#include <QMenu>
+#include <QScrollBar>
+#include <QSignalBlocker>
+#include <QToolButton>
 #include <QIdentityProxyModel>
 #include <QScrollBar>
 #include <QShortcut>
@@ -128,9 +134,48 @@ QModelIndex LogFormatProxyModel::find(const QModelIndex& start, const QString& v
     return QModelIndex();
 }
 
-LogPage::LogPage(BaseInstance* instance, QWidget* parent) : QWidget(parent), ui(new Ui::LogPage), m_instance(instance)
+LogPage::LogPage(BaseInstance* instance, QWidget* parent)
+    : QWidget(parent), ui(new Ui::LogPage), m_instance(instance), m_toBottom(new QToolButton(this))
 {
     ui->setupUi(this);
+
+    auto* menu = new QMenu(this);
+    m_follow = menu->addAction(QString());
+    m_wrap = menu->addAction(QString());
+    m_color = menu->addAction(QString());
+    for (auto* action : { m_follow, m_wrap, m_color }) {
+        action->setCheckable(true);
+        action->setChecked(true);
+    }
+    menu->addSeparator();
+    m_clear = menu->addAction({}, this, &LogPage::clear);
+    ui->moreButton->setMenu(menu);
+    connect(m_follow, &QAction::toggled, this, &LogPage::UIToModelState);
+    connect(m_wrap, &QAction::toggled, this, [this](bool checked) {
+        ui->text->setWordWrap(checked);
+        UIToModelState();
+    });
+    connect(m_color, &QAction::toggled, this, [this](bool checked) {
+        ui->text->setColorLines(checked);
+        UIToModelState();
+    });
+
+    // Only there while it's of use, on top of the text
+    m_toBottom->setObjectName(QStringLiteral("toBottomButton"));
+    m_toBottom->setArrowType(Qt::NoArrow);
+    m_toBottom->setCursor(Qt::ArrowCursor);
+    m_toBottom->hide();
+    connect(m_toBottom, &QToolButton::clicked, ui->text, &LogView::scrollToBottom);
+    auto* bar = ui->text->verticalScrollBar();
+    connect(bar, &QScrollBar::valueChanged, this, &LogPage::placeToBottomButton);
+    connect(bar, &QScrollBar::rangeChanged, this, &LogPage::placeToBottomButton);
+    ui->text->installEventFilter(this);
+
+    connect(ui->gameBox, &QComboBox::activated, this, [this](int index) {
+        if (auto* task = m_instance->launchTasks().value(index)) {
+            setInstanceLaunchTaskChanged(task, true);
+        }
+    });
 
     m_proxy = new LogFormatProxyModel(this);
 
@@ -160,9 +205,12 @@ LogPage::LogPage(BaseInstance* instance, QWidget* parent) : QWidget(parent), ui(
     connect(findShortcut, &QShortcut::activated, this, &LogPage::findActivated);
     auto findNextShortcut = new QShortcut(QKeySequence(QKeySequence::FindNext), this);
     connect(findNextShortcut, &QShortcut::activated, this, &LogPage::findNextActivated);
-    connect(ui->searchBar, &QLineEdit::returnPressed, this, &LogPage::on_findButton_clicked);
+    connect(ui->searchBar, &QLineEdit::returnPressed, this, &LogPage::find);
     auto findPreviousShortcut = new QShortcut(QKeySequence(QKeySequence::FindPrevious), this);
     connect(findPreviousShortcut, &QShortcut::activated, this, &LogPage::findPreviousActivated);
+
+    updateGames();
+    retranslate();
 }
 
 LogPage::~LogPage()
@@ -170,27 +218,49 @@ LogPage::~LogPage()
     delete ui;
 }
 
+bool LogPage::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched == ui->text && (event->type() == QEvent::Resize || event->type() == QEvent::Move)) {
+        placeToBottomButton();
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+void LogPage::placeToBottomButton()
+{
+    const auto* bar = ui->text->verticalScrollBar();
+    m_toBottom->setVisible(bar->maximum() - bar->value() > 1);
+    const QSize size = m_toBottom->sizeHint();
+    const QRect area = ui->text->geometry();
+    m_toBottom->setGeometry(QRect(QPoint(area.center().x() - size.width() / 2, area.bottom() - size.height() - 10), size));
+    m_toBottom->raise();
+}
+
+void LogPage::updateGames()
+{
+    const auto tasks = m_instance->launchTasks();
+    ui->gameBox->clear();
+    for (const auto* task : tasks) {
+        ui->gameBox->addItem(tr("Game %1").arg(task->number()));
+    }
+    ui->gameBox->setCurrentIndex(static_cast<int>(tasks.indexOf(m_process)));
+    ui->gameBox->setVisible(tasks.size() > 1);
+}
+
 void LogPage::modelStateToUI()
 {
-    if (m_model->wrapLines()) {
-        ui->text->setWordWrap(true);
-        ui->wrapCheckbox->setCheckState(Qt::Checked);
-    } else {
-        ui->text->setWordWrap(false);
-        ui->wrapCheckbox->setCheckState(Qt::Unchecked);
-    }
-    if (m_model->colorLines()) {
-        ui->text->setColorLines(true);
-        ui->colorCheckbox->setCheckState(Qt::Checked);
-    } else {
-        ui->text->setColorLines(false);
-        ui->colorCheckbox->setCheckState(Qt::Unchecked);
-    }
-    if (m_model->suspended()) {
-        ui->trackLogCheckbox->setCheckState(Qt::Unchecked);
-    } else {
-        ui->trackLogCheckbox->setCheckState(Qt::Checked);
-    }
+    // Changing one of them writes all of them back
+    const bool follow = !m_model->suspended();
+    const bool wrap = m_model->wrapLines();
+    const bool color = m_model->colorLines();
+    const QSignalBlocker followBlocker(m_follow);
+    const QSignalBlocker wrapBlocker(m_wrap);
+    const QSignalBlocker colorBlocker(m_color);
+    m_follow->setChecked(follow);
+    m_wrap->setChecked(wrap);
+    m_color->setChecked(color);
+    ui->text->setWordWrap(wrap);
+    ui->text->setColorLines(color);
 }
 
 void LogPage::UIToModelState()
@@ -198,9 +268,9 @@ void LogPage::UIToModelState()
     if (!m_model) {
         return;
     }
-    m_model->setLineWrap(ui->wrapCheckbox->checkState() == Qt::Checked);
-    m_model->setColorLines(ui->colorCheckbox->checkState() == Qt::Checked);
-    m_model->suspend(ui->trackLogCheckbox->checkState() != Qt::Checked);
+    m_model->setLineWrap(m_wrap->isChecked());
+    m_model->setColorLines(m_color->isChecked());
+    m_model->suspend(!m_follow->isChecked());
 }
 
 void LogPage::setInstanceLaunchTaskChanged(LaunchTask* proc, bool initial)
@@ -223,6 +293,7 @@ void LogPage::setInstanceLaunchTaskChanged(LaunchTask* proc, bool initial)
 void LogPage::onInstanceLaunchTaskChanged(LaunchTask* proc)
 {
     setInstanceLaunchTaskChanged(proc, false);
+    updateGames();
 }
 
 bool LogPage::apply()
@@ -262,7 +333,7 @@ void LogPage::on_btnCopy_clicked()
     GuiUtil::setClipboardText(m_model->toPlainText());
 }
 
-void LogPage::on_btnClear_clicked()
+void LogPage::clear()
 {
     if (!m_model)
         return;
@@ -270,35 +341,7 @@ void LogPage::on_btnClear_clicked()
     m_container->refreshContainer();
 }
 
-void LogPage::on_btnBottom_clicked()
-{
-    ui->text->scrollToBottom();
-}
-
-void LogPage::on_trackLogCheckbox_clicked(bool checked)
-{
-    if (!m_model)
-        return;
-    m_model->suspend(!checked);
-}
-
-void LogPage::on_wrapCheckbox_clicked(bool checked)
-{
-    ui->text->setWordWrap(checked);
-    if (!m_model)
-        return;
-    m_model->setLineWrap(checked);
-}
-
-void LogPage::on_colorCheckbox_clicked(bool checked)
-{
-    ui->text->setColorLines(checked);
-    if (!m_model)
-        return;
-    m_model->setColorLines(checked);
-}
-
-void LogPage::on_findButton_clicked()
+void LogPage::find()
 {
     auto modifiers = QApplication::keyboardModifiers();
     bool reverse = modifiers & Qt::ShiftModifier;
@@ -327,4 +370,12 @@ void LogPage::findActivated()
 void LogPage::retranslate()
 {
     ui->retranslateUi(this);
+    ui->moreButton->setToolTip(tr("Options"));
+    ui->moreButton->setAccessibleName(tr("Options"));
+    m_follow->setText(tr("&Keep Updating"));
+    m_wrap->setText(tr("&Wrap Lines"));
+    m_color->setText(tr("Color &Lines"));
+    m_clear->setText(tr("Cl&ear"));
+    m_toBottom->setText(tr("Jump to Newest"));
+    updateGames();
 }

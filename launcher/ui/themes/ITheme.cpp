@@ -36,17 +36,39 @@
 #include "ITheme.h"
 #include <QDir>
 #include <QStyleFactory>
+#include <QStyleHints>
 #include "Application.h"
+#include "Graphite.h"
 #include "HintOverrideProxyStyle.h"
 #include "rainbow.h"
 
 void ITheme::apply(bool)
 {
     APPLICATION->setStyleSheet(QString());
-    QApplication::setStyle(new HintOverrideProxyStyle(QStyleFactory::create(qtTheme())));
+    // undo what the previous theme may have set up
+    Graphite::setActive(nullptr);
+    QGuiApplication::styleHints()->unsetColorScheme();
+
+    prepare();
+    QApplication::setStyle(createStyle());
     QApplication::setPalette(colorScheme());
-    APPLICATION->setStyleSheet(appStyleSheet());
+    // has to happen first, as the stylesheet may refer to it
     QDir::setSearchPaths("theme", searchPaths());
+    APPLICATION->setStyleSheet(appStyleSheet());
+    // Changing the style brings back what the desktop uses for labels, buttons and others
+    setFontEverywhere(QApplication::font());
+}
+
+void ITheme::setFontEverywhere(const QFont& font)
+{
+    QApplication::setFont(font);
+    // The other one doesn't tell existing widgets
+    QApplication::setFont(font, "QWidget");
+}
+
+QStyle* ITheme::createStyle()
+{
+    return new HintOverrideProxyStyle(QStyleFactory::create(qtTheme()));
 }
 
 QPalette ITheme::fadeInactive(QPalette in, qreal bias, QColor color)
@@ -90,7 +112,8 @@ LogColors ITheme::defaultLogColors(const QPalette& palette)
 
     result.background[MessageLevel::Fatal] = Qt::black;
 
-    result.foreground[MessageLevel::Launcher] = blend(QColor("purple"));
+    // What the launcher has to say is rarely as interesting as the messages of the game
+    result.foreground[MessageLevel::Launcher] = Rainbow::mix(bg, fg, 0.62);
     result.foreground[MessageLevel::Debug] = blend(QColor("green"));
     result.foreground[MessageLevel::Warning] = blend(QColor("orange"));
     result.foreground[MessageLevel::Error] = blend(QColor("red"));
